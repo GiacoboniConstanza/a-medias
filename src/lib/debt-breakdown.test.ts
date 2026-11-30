@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   breakdownMatchesDebt,
-  debtBreakdownLines,
+  debtBreakdownView,
   debtHelpTemplateLines,
+  debtSheetPhrase,
+  formatDebtSubtotalSum,
 } from './debt-breakdown.ts'
-import { householdDebt, type DebtTransfer } from './debt.ts'
+import { householdDebt, type DebtTransfer, type HouseholdDebt } from './debt.ts'
 import { formatMoney } from './format.ts'
 import { splitByPercents } from './split.ts'
 
@@ -28,6 +30,18 @@ function split50(total: number, cotyPaid: number, maruPaid: number) {
   )
 }
 
+/** Maru primero para que el redondeo deje su 50% en 241.098,30. */
+function split50MaruFirst(total: number, cotyPaid: number, maruPaid: number) {
+  return splitByPercents(
+    total,
+    [
+      { id: maru, name: 'Maru', percent: 50, paid: maruPaid },
+      { id: coty, name: 'Coty', percent: 50, paid: cotyPaid },
+    ],
+    false,
+  )
+}
+
 describe('desglose del saldo', () => {
   it('plantilla de ayuda con variables literales', () => {
     const text = debtHelpTemplateLines()
@@ -42,7 +56,58 @@ describe('desglose del saldo', () => {
     expect(text).not.toMatch(/\bMaru\b|\bCoty\b/)
   })
 
-  it('ejemplo 60k / 40k: saldo final = householdDebt y frase Maru te debe', () => {
+  it('diciembre: transferencias, compartidos 50% y saldo final estructurado', () => {
+    const sent = 699_026.95
+    const sharedTotal = 482_196.61
+    const maruPaid = 136_570
+    const cotyPaid = 345_626.61
+    const debt = householdDebt({
+      meId: coty,
+      partnerId: maru,
+      month: '2026-12-01',
+      transfers: [transfer({ fromId: coty, toId: maru, amount: sent, period: '2026-12-01' })],
+      split: split50MaruFirst(sharedTotal, cotyPaid, maruPaid),
+      monthSettled: false,
+    })
+
+    expect(debt.sent).toBe(699_026.95)
+    expect(debt.received).toBe(0)
+    expect(debt.sharedTotal).toBe(482_196.61)
+    expect(debt.partnerPercent).toBe(50)
+    expect(debt.partnerShare).toBe(241_098.3)
+    expect(debt.partnerPaid).toBe(136_570)
+    expect(debt.transfersPart).toBe(699_026.95)
+    expect(debt.sharedPart).toBe(104_528.3)
+    expect(debt.signed).toBe(803_555.25)
+    expect(debt.amount).toBe(803_555.25)
+    expect(breakdownMatchesDebt(debt)).toBe(true)
+
+    const view = debtBreakdownView({
+      meId: coty,
+      monthLabel: 'diciembre',
+      partnerName: 'Maru',
+      debt,
+    })
+
+    expect(view.title).toBe('Cómo calculamos el saldo de diciembre con Maru')
+    expect(view.transfers.rows).toEqual([
+      { label: 'Le pasaste', sign: '+', amount: 699_026.95 },
+      { label: 'Te pasó', sign: '−', amount: 0 },
+    ])
+    expect(view.transfers.subtotal).toBe(699_026.95)
+    expect(view.transfers.note).toBe('sin contar devoluciones ni meses ya saldados')
+    expect(view.shared.note).toBe(`(total: ${formatMoney(482_196.61)})`)
+    expect(view.shared.rows).toEqual([
+      { label: 'Le tocaba a Maru (50%)', sign: '+', amount: 241_098.3 },
+      { label: 'Pagó Maru', sign: '−', amount: 136_570 },
+    ])
+    expect(view.shared.subtotal).toBe(104_528.3)
+    expect(view.sumText).toBe(`${formatMoney(699_026.95)} + ${formatMoney(104_528.3)}`)
+    expect(view.total).toBe(803_555.25)
+    expect(view.phrase).toBe(`Maru te debe ${formatMoney(803_555.25)}.`)
+  })
+
+  it('el saldo final del desglose es igual al saldo de la tarjeta', () => {
     const debt = householdDebt({
       meId: coty,
       partnerId: maru,
@@ -52,41 +117,32 @@ describe('desglose del saldo', () => {
       monthSettled: false,
     })
     expect(breakdownMatchesDebt(debt)).toBe(true)
-    expect(debt.sent).toBe(60_000)
-    expect(debt.received).toBe(0)
-    expect(debt.partnerShare).toBe(20_000)
-    expect(debt.partnerPaid).toBe(40_000)
-    expect(debt.sharedPart).toBe(-20_000)
-    expect(debt.signed).toBe(40_000)
-
-    const lines = debtBreakdownLines({
+    const view = debtBreakdownView({
       meId: coty,
       monthLabel: 'diciembre',
       partnerName: 'Maru',
       debt,
     })
-    const joined = lines.map((line) => line.text).join('\n')
-    expect(joined).toContain('Cómo calculamos el saldo de diciembre con Maru')
-    expect(joined).toContain(`+ ${formatMoney(60_000)}`)
-    expect(joined).toContain(`− ${formatMoney(0)}`)
-    expect(joined).toContain(`Subtotal transferencias: ${formatMoney(60_000)}`)
-    expect(joined).toContain(`total: ${formatMoney(40_000)}`)
-    expect(joined).toContain('(50%)')
-    expect(joined).toContain(`+ ${formatMoney(20_000)}`)
-    expect(joined).toContain(`− ${formatMoney(40_000)}`)
-    expect(joined).toContain(`Subtotal compartidos: ${formatMoney(-20_000)}`)
-    expect(joined).toContain(
-      `${formatMoney(60_000)} + (${formatMoney(-20_000)}) = ${formatMoney(40_000)}`,
-    )
-    expect(joined).toContain(`Maru te debe ${formatMoney(40_000)}`)
-    expect(joined).not.toContain('Le debés')
-    expect(joined).not.toContain('Están a mano')
-    const equation = lines.find((line) => line.kind === 'equation')
-    expect(equation?.bold).toBe(true)
+    expect(view.total).toBe(debt.amount)
+    expect(view.signed).toBe(debt.signed)
+    expect(view.sumText).toBe(formatDebtSubtotalSum(debt.transfersPart, debt.sharedPart))
+    expect(view.sumText).toBe(`${formatMoney(60_000)} − ${formatMoney(20_000)}`)
   })
 
-  it('caso negativo: yo debo', () => {
-    const debt = householdDebt({
+  it('frase para saldo >0, <0 y =0', () => {
+    const positive: HouseholdDebt = {
+      ...householdDebt({
+        meId: coty,
+        partnerId: maru,
+        month: '2026-12-01',
+        transfers: [transfer({ fromId: coty, toId: maru, amount: 10_000, period: '2026-12-01' })],
+        split: split50(0, 0, 0),
+        monthSettled: false,
+      }),
+    }
+    expect(debtSheetPhrase(coty, 'Maru', positive)).toBe(`Maru te debe ${formatMoney(10_000)}.`)
+
+    const negative = householdDebt({
       meId: coty,
       partnerId: maru,
       month: '2026-12-01',
@@ -94,20 +150,9 @@ describe('desglose del saldo', () => {
       split: split50(0, 0, 0),
       monthSettled: false,
     })
-    expect(breakdownMatchesDebt(debt)).toBe(true)
-    expect(debt.signed).toBe(-25_000)
-    const lines = debtBreakdownLines({
-      meId: coty,
-      monthLabel: 'diciembre',
-      partnerName: 'Maru',
-      debt,
-    })
-    const conclusion = lines.find((line) => line.kind === 'conclusion')?.text
-    expect(conclusion).toBe(`Le debés a Maru ${formatMoney(25_000)}`)
-  })
+    expect(debtSheetPhrase(coty, 'Maru', negative)).toBe(`Le debés ${formatMoney(25_000)} a Maru.`)
 
-  it('caso cero: a mano', () => {
-    const debt = householdDebt({
+    const even = householdDebt({
       meId: coty,
       partnerId: maru,
       month: '2026-12-01',
@@ -115,15 +160,7 @@ describe('desglose del saldo', () => {
       split: split50(10_000, 5_000, 5_000),
       monthSettled: false,
     })
-    expect(breakdownMatchesDebt(debt)).toBe(true)
-    expect(debt.even).toBe(true)
-    const lines = debtBreakdownLines({
-      meId: coty,
-      monthLabel: 'diciembre',
-      partnerName: 'Lucía',
-      debt,
-    })
-    expect(lines.find((line) => line.kind === 'conclusion')?.text).toBe('Están a mano')
+    expect(debtSheetPhrase(coty, 'Lucía', even)).toBe('Están a mano.')
   })
 
   it('mes saldado: bloque compartidos en 0', () => {
@@ -136,18 +173,15 @@ describe('desglose del saldo', () => {
       monthSettled: true,
     })
     expect(breakdownMatchesDebt(debt)).toBe(true)
-    expect(debt.sharedPart).toBe(0)
-    expect(debt.signed).toBe(60_000)
-    const joined = debtBreakdownLines({
+    const view = debtBreakdownView({
       meId: coty,
       monthLabel: 'diciembre',
       partnerName: 'Maru',
       debt,
     })
-      .map((line) => line.text)
-      .join('\n')
-    expect(joined).toContain('mes saldado')
-    expect(joined).toContain(`Subtotal compartidos: ${formatMoney(0)}`)
-    expect(joined).toContain(`Maru te debe ${formatMoney(60_000)}`)
+    expect(view.shared.note).toBe('mes saldado')
+    expect(view.shared.subtotal).toBe(0)
+    expect(view.total).toBe(60_000)
+    expect(view.phrase).toBe(`Maru te debe ${formatMoney(60_000)}.`)
   })
 })

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
-import { DebtBreakdown } from '../components/DebtBreakdown.tsx'
 import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
 import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { Card } from '../components/ui.tsx'
@@ -44,8 +43,19 @@ export function SplitHelpScreen() {
           </h2>
           {card.body ? <p className="mt-3 text-sm font-semibold leading-[1.45] text-title">{card.body}</p> : null}
           {card.breakdown ? (
-            <div className="mt-3">
-              <DebtBreakdown lines={card.breakdown} />
+            <div className="mt-3 space-y-1.5 text-sm font-semibold leading-[1.45] text-title">
+              {card.breakdown.map((line, index) => (
+                <p
+                  key={`${line.kind}-${index}`}
+                  className={
+                    line.kind === 'title' || line.kind === 'section' || line.kind === 'conclusion'
+                      ? 'font-bold'
+                      : undefined
+                  }
+                >
+                  {line.text}
+                </p>
+              ))}
             </div>
           ) : null}
           {card.example ? (

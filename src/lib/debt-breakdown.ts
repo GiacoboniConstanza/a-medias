@@ -1,17 +1,41 @@
-import {
-  debtPhrase,
-  formatDebtLineAmount,
-  formatDebtSumOperand,
-  type HouseholdDebt,
-} from './debt.ts'
+import { type HouseholdDebt } from './debt.ts'
 import { formatMoney, normalizeMoney } from './format.ts'
 import { helpPartnerName } from './finance-nav.ts'
 
 export type DebtBreakdownLine = {
   kind: 'title' | 'section' | 'item' | 'subtotal' | 'equation' | 'conclusion' | 'note'
   text: string
-  /** Solo la ecuación final va en negrita en el sheet. */
   bold?: boolean
+}
+
+export type DebtBreakdownRow = {
+  label: string
+  /** Signo tipográfico de la columna. */
+  sign: '+' | '−'
+  /** Magnitud (siempre ≥ 0) para formatear el monto. */
+  amount: number
+}
+
+export type DebtBreakdownBlock = {
+  title: string
+  note: string | null
+  rows: DebtBreakdownRow[]
+  subtotalLabel: string
+  subtotal: number
+}
+
+export type DebtBreakdownView = {
+  title: string
+  transfers: DebtBreakdownBlock
+  shared: DebtBreakdownBlock
+  /** Suma «$ A + $ B» o «$ A − $ |B|». */
+  sumText: string
+  /** Monto del = (mismo |D| que la tarjeta). */
+  total: number
+  /** Frase final con punto. */
+  phrase: string
+  signed: number
+  amount: number
 }
 
 /** Plantilla genérica de la ayuda (variables literales entre llaves). */
@@ -47,78 +71,87 @@ export function debtHelpTemplateLines(): DebtBreakdownLine[] {
   ]
 }
 
-/** Desglose con valores reales; solo una línea final según el signo. */
-export function debtBreakdownLines(input: {
+/** Frase del modal: «X te debe $ Y.» / «Le debés $ Y a X.» / «Están a mano.» */
+export function debtSheetPhrase(meId: string, partnerName: string, debt: HouseholdDebt): string {
+  const name = helpPartnerName(partnerName)
+  if (debt.even || debt.amount === 0) return 'Están a mano.'
+  const money = formatMoney(debt.amount)
+  if (debt.creditorId === meId) return `${name} te debe ${money}.`
+  return `Le debés ${money} a ${name}.`
+}
+
+/** Suma de los dos subtotales: si el segundo es negativo, «$ A − $ |B|». */
+export function formatDebtSubtotalSum(transfersPart: number, sharedPart: number): string {
+  const a = normalizeMoney(transfersPart)
+  const b = normalizeMoney(sharedPart)
+  if (b < 0) return `${formatMoney(a)} − ${formatMoney(Math.abs(b))}`
+  return `${formatMoney(a)} + ${formatMoney(b)}`
+}
+
+/** Desglose estructurado para el modal (valores reales). */
+export function debtBreakdownView(input: {
   meId: string
   monthLabel: string
   partnerName: string
   debt: HouseholdDebt
-}): DebtBreakdownLine[] {
+}): DebtBreakdownView {
   const mes = input.monthLabel.trim().toLowerCase() || 'este mes'
   const otro = helpPartnerName(input.partnerName)
   const debt = input.debt
   const neto = debt.transfersPart
   const dif = debt.sharedPart
-  const signed = debt.signed
-  const lines: DebtBreakdownLine[] = [
-    { kind: 'title', text: `Cómo calculamos el saldo de ${mes} con ${otro}` },
-    {
-      kind: 'section',
-      text: '1. Transferencias pendientes (sin contar devoluciones ni meses ya saldados)',
-    },
-    {
-      kind: 'item',
-      text: `- Lo que le pasaste sin devolver: + ${formatDebtLineAmount(debt.sent)}`,
-    },
-    {
-      kind: 'item',
-      text: `- Lo que te pasó sin devolver: − ${formatDebtLineAmount(debt.received)}`,
-    },
-    {
-      kind: 'subtotal',
-      text: `- Subtotal transferencias: ${formatMoney(neto)}`,
-    },
-  ]
 
-  if (debt.monthSettled) {
-    lines.push({
-      kind: 'section',
-      text: `2. Gastos compartidos de ${mes} (mes saldado)`,
-    })
-    lines.push({
-      kind: 'note',
-      text: 'Este mes ya está saldado: el bloque de compartidos vale 0.',
-    })
-    lines.push({ kind: 'subtotal', text: `- Subtotal compartidos: ${formatMoney(0)}` })
-  } else {
-    lines.push({
-      kind: 'section',
-      text: `2. Gastos compartidos de ${mes} (total: ${formatMoney(debt.sharedTotal)})`,
-    })
-    lines.push({
-      kind: 'item',
-      text: `- Lo que le tocaba poner a ${otro} (${Math.round(debt.partnerPercent)}%): + ${formatDebtLineAmount(debt.partnerShare)}`,
-    })
-    lines.push({
-      kind: 'item',
-      text: `- Lo que efectivamente pagó ${otro}: − ${formatDebtLineAmount(debt.partnerPaid)}`,
-    })
-    lines.push({
-      kind: 'subtotal',
-      text: `- Subtotal compartidos: ${formatMoney(dif)}`,
-    })
+  const transfers: DebtBreakdownBlock = {
+    title: '1. Transferencias pendientes',
+    note: 'sin contar devoluciones ni meses ya saldados',
+    rows: [
+      { label: 'Le pasaste', sign: '+', amount: normalizeMoney(Math.abs(debt.sent)) },
+      { label: 'Te pasó', sign: '−', amount: normalizeMoney(Math.abs(debt.received)) },
+    ],
+    subtotalLabel: 'Subtotal transferencias',
+    subtotal: neto,
   }
 
-  lines.push({ kind: 'section', text: '3. Saldo final' })
-  lines.push({
-    kind: 'equation',
-    text: `${formatDebtSumOperand(neto)} + ${formatDebtSumOperand(dif)} = ${formatMoney(signed)}`,
-    bold: true,
-  })
+  const shared: DebtBreakdownBlock = debt.monthSettled
+    ? {
+        title: `2. Gastos compartidos de ${mes}`,
+        note: 'mes saldado',
+        rows: [
+          { label: `Le tocaba a ${otro} (0%)`, sign: '+', amount: 0 },
+          { label: `Pagó ${otro}`, sign: '−', amount: 0 },
+        ],
+        subtotalLabel: 'Subtotal compartidos',
+        subtotal: 0,
+      }
+    : {
+        title: `2. Gastos compartidos de ${mes}`,
+        note: `(total: ${formatMoney(debt.sharedTotal)})`,
+        rows: [
+          {
+            label: `Le tocaba a ${otro} (${Math.round(debt.partnerPercent)}%)`,
+            sign: '+',
+            amount: normalizeMoney(Math.abs(debt.partnerShare)),
+          },
+          {
+            label: `Pagó ${otro}`,
+            sign: '−',
+            amount: normalizeMoney(Math.abs(debt.partnerPaid)),
+          },
+        ],
+        subtotalLabel: 'Subtotal compartidos',
+        subtotal: dif,
+      }
 
-  lines.push({ kind: 'conclusion', text: debtPhrase(input.meId, otro, debt) })
-
-  return lines
+  return {
+    title: `Cómo calculamos el saldo de ${mes} con ${otro}`,
+    transfers,
+    shared,
+    sumText: formatDebtSubtotalSum(neto, dif),
+    total: debt.amount,
+    phrase: debtSheetPhrase(input.meId, otro, debt),
+    signed: debt.signed,
+    amount: debt.amount,
+  }
 }
 
 /** El saldo del desglose coincide con householdDebt.signed / amount. */

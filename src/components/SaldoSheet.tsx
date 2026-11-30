@@ -3,12 +3,12 @@ import { Link } from 'react-router'
 import { AppIcon } from './AppIcon.tsx'
 import { Plantita } from './Adornos.tsx'
 import { ConfirmSheet } from './ConfirmSheet.tsx'
-import { DebtBreakdown } from './DebtBreakdown.tsx'
+import { DebtBreakdownToggle } from './DebtBreakdown.tsx'
 import { MoneyField } from './MoneyField.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Button, ErrorText, Toast, Toggle } from './ui.tsx'
 import { settleMonth, undoSettlement, type FinanceData } from '../lib/api.ts'
-import { debtBreakdownLines } from '../lib/debt-breakdown.ts'
+import { debtBreakdownView } from '../lib/debt-breakdown.ts'
 import { householdDebt } from '../lib/debt.ts'
 import { debtCopy, monthSplit, partnerId } from '../lib/derive.ts'
 import {
@@ -53,6 +53,7 @@ export function SaldoSheet({
   const [settledNote, setSettledNote] = useState(false)
   const [registerTransfer, setRegisterTransfer] = useState(true)
   const [paidDraft, setPaidDraft] = useState('')
+  const [breakdownOpen, setBreakdownOpen] = useState(false)
 
   const otherId = partnerId(data, meId)
   const split = monthSplit(data)
@@ -84,7 +85,7 @@ export function SaldoSheet({
   const sharedAbs = normalizeMoney(Math.abs(plan.sharedPart))
   const breakdown =
     partner && otherId
-      ? debtBreakdownLines({
+      ? debtBreakdownView({
           meId,
           monthLabel: monthName(month),
           partnerName,
@@ -155,28 +156,19 @@ export function SaldoSheet({
               <p className="font-display text-lg font-semibold">Reparto</p>
               <StatusChip settled={settled} />
             </div>
-            {aMano ? (
-              <div className="mt-3 flex items-end justify-between gap-3">
-                <p className="font-display text-[36px] font-semibold leading-none">Están a mano</p>
-                <Plantita width={46} height={60} />
-              </div>
-            ) : (
-              <>
-                <p className="mt-2 text-lg font-semibold">
-                  {partner ? debtCopy(meId, partnerName, debt) : 'Sin compañera'}
-                </p>
-                <div className="mt-2 flex items-end justify-between gap-3">
-                  <p className="whitespace-nowrap font-display text-[36px] font-semibold leading-none">
-                    {formatMoney(plan.amount)}
-                  </p>
-                  <Plantita width={46} height={60} />
-                </div>
-              </>
-            )}
+            <div className="mt-3 flex items-end justify-between gap-3">
+              <p className="whitespace-nowrap font-display text-[36px] font-semibold leading-none">
+                {formatMoney(plan.amount)}
+              </p>
+              <Plantita width={46} height={60} />
+            </div>
+            {!breakdownOpen ? (
+              <p className="mt-2 text-base font-semibold">
+                {partner ? (breakdown?.phrase ?? `${debtCopy(meId, partnerName, debt)}.`) : 'Sin compañera'}
+              </p>
+            ) : null}
             {breakdown ? (
-              <div className="mt-3 border-t border-dashed border-tinta/30 pt-3">
-                <DebtBreakdown lines={breakdown} className="text-tinta" />
-              </div>
+              <DebtBreakdownToggle view={breakdown} open={breakdownOpen} onOpenChange={setBreakdownOpen} />
             ) : null}
             {settled ? (
               <div className="mt-4 space-y-2">
