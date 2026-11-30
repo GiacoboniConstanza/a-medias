@@ -12,10 +12,9 @@ import {
   saveHouseholdSplitSetting,
   type HouseholdSplitSetting,
 } from '../lib/api.ts'
+import { financeSettingsBackTo } from '../lib/finance-nav.ts'
 import { formatMoney } from '../lib/format.ts'
-import { isHubHome } from '../lib/modules.ts'
 import { partnerId } from '../lib/derive.ts'
-import { useModules } from '../context/ModulesProvider.tsx'
 import { effectiveSalary, salariesForMonth, salaryLabelsCaption, salaryPercents, type SalaryPoint } from '../lib/salary.ts'
 
 type SplitMode = HouseholdSplitSetting['mode']
@@ -28,10 +27,9 @@ const MODES: { id: SplitMode; title: string; hint: string }[] = [
 
 export function SplitScreen() {
   const { profile } = useAuth()
-  const { enabled } = useModules()
   const { month } = useMonth()
   const { data, refresh } = useFinance()
-  const backTo = isHubHome(enabled) ? '/finanzas' : '/'
+  const backTo = financeSettingsBackTo()
 
   const [setting, setSetting] = useState<HouseholdSplitSetting | null>(null)
   const [byUser, setByUser] = useState<Record<string, SalaryPoint[]>>({})
@@ -171,6 +169,7 @@ export function SplitScreen() {
             </span>
             <Link
               to="/reparto/ayuda"
+              state={{ from: '/reparto' }}
               aria-label="¿Cómo funciona el reparto?"
               className="grid h-11 w-11 place-items-center text-tinta"
             >

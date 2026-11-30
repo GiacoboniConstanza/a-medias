@@ -3,11 +3,10 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { Plantita } from '../components/Adornos.tsx'
 import { BudgetCard } from '../components/BudgetCard.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
-import { NotificationBell } from '../components/NotificationBell.tsx'
 import { PartnerMemos } from '../components/PartnerMemos.tsx'
 import { SaldoSheet } from '../components/SaldoSheet.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
 import { SplitNotice } from '../components/SplitNotice.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
 import { Card, Toast } from '../components/ui.tsx'
@@ -150,7 +149,7 @@ export function HomeScreen() {
     return (
       <div className="space-y-4">
         <section className="scallop-b -mx-4 bg-azul px-4 pb-4 pt-2">
-          <SectionHeader lead={hub ? 'crumb' : 'greeting'} name={profile.displayName} aside={<NotificationBell />} />
+          <FinanceTopBar hub={hub} name={profile.displayName} />
           <h1 className="font-display text-[34px] font-semibold text-tinta">Resumen</h1>
           <MonthSwitcher />
         </section>
@@ -215,24 +214,7 @@ export function HomeScreen() {
   return (
     <>
       <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 pt-2 text-tinta">
-        <SectionHeader
-          lead={hub ? 'crumb' : 'greeting'}
-          name={profile.displayName}
-          asideGap="4"
-          aside={
-            <>
-              <NotificationBell />
-              <Link to="/ajustes" aria-label="Ajustes" className="grid h-11 w-11 place-items-center text-tinta">
-                <AppIcon name="gear" />
-              </Link>
-              {hub ? null : (
-                <Link to="/modulos" aria-label="Mis módulos" className="grid h-11 w-11 place-items-center text-tinta">
-                  <AppIcon name="sliders" />
-                </Link>
-              )}
-            </>
-          }
-        />
+        <FinanceTopBar hub={hub} name={profile.displayName} />
         <h1 className="font-display text-[34px] font-semibold text-tinta">Resumen</h1>
         <MonthSwitcher />
 

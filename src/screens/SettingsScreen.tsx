@@ -2,13 +2,8 @@ import { Link } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { SectionHeader } from '../components/SectionHeader.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
+import { FINANCE_SETTINGS_ROWS } from '../lib/finance-nav.ts'
 import { isHubHome } from '../lib/modules.ts'
-
-const ROWS = [
-  { to: '/reparto', label: 'Reparto', icon: 'scale-balanced' },
-  { to: '/sueldo', label: 'Sueldos', icon: 'building' },
-  { to: '/ajustes/categorias', label: 'Categorías', icon: 'tag' },
-] as const
 
 export function SettingsScreen() {
   const { enabled } = useModules()
@@ -18,7 +13,7 @@ export function SettingsScreen() {
     <>
       <SectionHeader lead="back" backTo={backTo} title="Ajustes" screenTitle />
       <div className="mt-2 overflow-hidden rounded-2xl border-2 border-azul-ink bg-tarjeta">
-        {ROWS.map((row) => (
+        {FINANCE_SETTINGS_ROWS.map((row) => (
           <Link
             key={row.to}
             to={row.to}

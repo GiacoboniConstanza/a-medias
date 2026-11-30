@@ -5,15 +5,16 @@ import { Plantita } from '../components/Adornos.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
 import { MovementForm } from '../components/MovementForm.tsx'
 import { FilterSheet, type ExpenseFilters, type WhoFilter } from '../components/FilterSheet.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
-import { NotificationBell } from '../components/NotificationBell.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
 import { Button, Chip, Toast } from '../components/ui.tsx'
 import type { AppChromeContext } from '../components/AppShell.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
+import { isHubHome } from '../lib/modules.ts'
 import { buildSharedCsv, downloadText } from '../lib/csv.ts'
 import { monthDebt, monthSplit, partnerId } from '../lib/derive.ts'
 import { expenseDisplaySigned, expenseFlowSigned } from '../lib/movement-amount.ts'
@@ -79,6 +80,8 @@ export function MovementsScreen() {
   const { profile } = useAuth()
   const { month } = useMonth()
   const { data, loading, error, refresh } = useFinance()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const { setHideChrome } = useOutletContext<AppChromeContext>()
   const [params, setParams] = useSearchParams()
   const [transfers, setTransfers] = useState<Transfer[]>([])
@@ -622,7 +625,7 @@ export function MovementsScreen() {
 
   return (
     <>
-      <SectionHeader lead="crumb" aside={<NotificationBell />} />
+      <FinanceTopBar hub={hub} name={profile.displayName} />
       <MonthSwitcher />
       {settled ? (
         <p id={saldadoId} className="mb-3 flex items-center gap-2 text-sm font-medium text-gris">

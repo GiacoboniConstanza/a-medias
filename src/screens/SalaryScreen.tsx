@@ -10,11 +10,10 @@ import { Button, Card, Chip, FieldError, Toast, inputClass } from '../components
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
-import { useModules } from '../context/ModulesProvider.tsx'
 import { deleteSalaryRevision, previewSalarySplit, saveSalaryRevision, type SalaryPreview } from '../lib/api.ts'
 import { formatMoney, moneyDraftFromAmount, normalizeMoney } from '../lib/format.ts'
 import { monthKey, monthTitle, shiftMonth } from '../lib/month.ts'
-import { isHubHome } from '../lib/modules.ts'
+import { financeSettingsBackTo } from '../lib/finance-nav.ts'
 import {
   effectiveSalary,
   pocketDelta,
@@ -30,7 +29,6 @@ type WhenChoice = 'this' | 'next'
 
 export function SalaryScreen() {
   const { profile } = useAuth()
-  const { enabled } = useModules()
   const { month } = useMonth()
   const { data, refresh } = useFinance()
   const [open, setOpen] = useState(false)
@@ -174,7 +172,7 @@ export function SalaryScreen() {
 
   return (
     <>
-      <SectionHeader lead="back" backTo={isHubHome(enabled) ? '/finanzas' : '/'} title="Mi sueldo" screenTitle />
+      <SectionHeader lead="back" backTo={financeSettingsBackTo()} title="Mi sueldo" screenTitle />
       <MonthSwitcher />
 
       <Card>

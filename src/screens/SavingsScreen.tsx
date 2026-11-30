@@ -3,10 +3,9 @@ import { Link, useLocation } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { EstrellaGouache } from '../components/Adornos.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
 import { NewSavingSheet } from '../components/NewSavingSheet.tsx'
-import { NotificationBell } from '../components/NotificationBell.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
 import { Button, Toast } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
@@ -157,7 +156,7 @@ export function SavingsScreen() {
 function Header({ hub, name }: { hub: boolean; name: string }) {
   return (
     <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 pt-2 text-tinta">
-      <SectionHeader lead={hub ? 'crumb' : 'greeting'} name={name} aside={<NotificationBell />} />
+      <FinanceTopBar hub={hub} name={name} />
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-[34px] font-semibold">Ahorros</h1>

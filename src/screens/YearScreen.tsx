@@ -12,6 +12,7 @@ import { ExpenseLine } from '../components/ExpenseLine.tsx'
 import { Button, Card, Toast } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { loadCategoryYearExpenses, loadYearBalance, type ExpenseItem } from '../lib/api.ts'
+import { yearBackTo } from '../lib/finance-nav.ts'
 import { formatMoney } from '../lib/format.ts'
 import { monthRows, monthSpan } from '../lib/year-rows.ts'
 import {
@@ -78,6 +79,7 @@ export function YearScreen() {
     <>
       <SectionHeader
         lead="back"
+        backTo={yearBackTo()}
         icon="chart-pie"
         title="Mi año"
         aside={
