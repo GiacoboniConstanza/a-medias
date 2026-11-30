@@ -1,5 +1,4 @@
 import { formatMoney, normalizeMoney, toCents } from './format.ts'
-import { effectiveSalary, type SalaryPoint } from './salary.ts'
 import { shareAmounts } from './split.ts'
 
 export type PlanItem = {
@@ -51,36 +50,17 @@ export function myPlanCost(
 }
 
 /**
- * Sueldo del mes para Planes: suma de todas las filas de ese mes desde el corte
- * (misma regla que effectiveSalary / private.bases_at).
+ * Tu parte de los ítems elegidos (aún no comprados).
+ * Los comprados ya están en Gastaste del Resumen y no se suman acá.
  */
-export function planSalaryForMonth(history: readonly SalaryPoint[], month: string): number {
-  return effectiveSalary([...history], month)
-}
-
-/** Margen = sueldo − tu parte de fijos compartidos − tus fijos privados. */
-export function planMargin(salary: number, myFixedShare: number, myPrivateFixed: number): number | null {
-  if (salary <= 0) return null
-  return normalizeMoney(salary - myFixedShare - myPrivateFixed)
-}
-
-/** Tu parte de elegidos + comprados este mes desde Planes. */
-export function planCommitted(
+export function planChosenCost(
   items: readonly PlanItem[],
   meId: string,
   partnerId: string | null,
   splitPercents: Readonly<Record<string, number>>,
-  month: string,
 ): number {
   let cents = 0
   for (const item of items) {
-    if (item.expenseId && item.expensePeriod === month && item.expenseAmount != null) {
-      const amount = item.isPrivate
-        ? item.expenseAmount
-        : planItemShares(item.expenseAmount, meId, partnerId, splitPercents).myShare
-      cents += toCents(amount)
-      continue
-    }
     if (item.chosen && !item.expenseId) {
       cents += toCents(myPlanCost(item, meId, partnerId, splitPercents))
     }
@@ -88,8 +68,12 @@ export function planCommitted(
   return cents / 100
 }
 
-export function planRemaining(margin: number, committed: number): number {
-  return normalizeMoney(margin - committed)
+/**
+ * Te queda (Planes) = Te quedan del Resumen (remainingAfterLoans) − Elegidos.
+ * Los comprados no se restan: ya bajaron Gastaste vía «Ya lo compré».
+ */
+export function planTeQueda(teQuedanResumen: number, elegidos: number): number {
+  return normalizeMoney(teQuedanResumen - elegidos)
 }
 
 export function sortPlanItems(items: readonly PlanItem[]): PlanItem[] {

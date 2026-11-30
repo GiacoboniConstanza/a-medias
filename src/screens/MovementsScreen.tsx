@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
 import { buildSharedCsv, downloadText } from '../lib/csv.ts'
-import { monthSplit, partnerId } from '../lib/derive.ts'
+import { monthDebt, monthSplit, partnerId } from '../lib/derive.ts'
 import { expenseDisplaySigned, expenseFlowSigned } from '../lib/movement-amount.ts'
 import { mySharedCut } from '../lib/split.ts'
 import { expenseSpan, type DatePreset, type ExpenseSpan } from '../lib/expense-range.ts'
@@ -296,6 +296,14 @@ export function MovementsScreen() {
     const finance = data
     if (!finance) return
     const split = monthSplit(finance)
+    const other = partnerId(finance, profile!.id)
+    const debt = monthDebt({
+      meId: profile!.id,
+      partnerId: other,
+      month,
+      data: finance,
+      transfers,
+    })
     const csv = buildSharedCsv(
       rows
         .filter((row) => row.kind === 'gasto' && row.expense)
@@ -306,6 +314,7 @@ export function MovementsScreen() {
           amount: row.amount,
         })),
       split,
+      debt,
     )
     downloadText(`a-medias-movimientos-${month.slice(0, 7)}.csv`, csv)
   }

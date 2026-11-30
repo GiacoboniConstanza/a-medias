@@ -43,7 +43,8 @@ import { deleteLoan, loanMonthEffect, loadLoanMovements, saveTransfer, type Tran
 import { movementTextFields, movementTypeIsLocked, showSharedPayerPicker } from '../lib/movement-row.ts'
 import { catamarcaToday, isAfterDay, monthKey, monthName, monthTitle, shiftMonth, shortDate } from '../lib/month.ts'
 import { periodFollowsDate, periodFromDate, settledSharedHelp, sharedMonthSettled } from '../lib/period.ts'
-import { debtSentence } from '../lib/split.ts'
+import { debtPhrase, householdDebt } from '../lib/debt.ts'
+import { loadTransfers } from '../lib/transfers.ts'
 
 export type MovementType = 'gasto' | 'ingreso' | 'transferencia' | 'ahorro'
 
@@ -368,7 +369,21 @@ export function MovementForm({
         const effect = loanMonthEffect(profile.id, monthKey(), moves.loans, moves.repayments)
         setSavedPocket(homeAccountingCard(pocket, effect, partnerLabel || 'tu compañera'))
         const split = monthSplit(finance)
-        setSavedDebt(partner ? debtSentence(profile.id, split) : null)
+        if (partner) {
+          const transfers = await loadTransfers().catch(() => [])
+          const debt = householdDebt({
+            meId: profile.id,
+            partnerId: partner,
+            month: monthKey(),
+            transfers,
+            split,
+            monthSettled: Boolean(finance.settlement),
+          })
+          const name = finance.names[partner] ?? 'tu compañera'
+          setSavedDebt(debtPhrase(profile.id, name, debt))
+        } else {
+          setSavedDebt(null)
+        }
         setSaved(view)
         await onDone?.()
         queueMicrotask(() => headingRef.current?.focus())

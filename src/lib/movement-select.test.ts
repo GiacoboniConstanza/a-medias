@@ -105,6 +105,8 @@ describe('qué se puede eliminar', () => {
       createdBy: partner,
       mpOperationId: null,
       settlementId: null,
+      closedAt: null,
+      closedSettlementId: null,
     }
     const result = movementSelectability(row({ id: 't1', kind: 'transferencia', transfer }), ctx())
     expect(result.canDelete).toBe(false)
@@ -123,6 +125,8 @@ describe('qué se puede eliminar', () => {
       createdBy: meId,
       mpOperationId: null,
       settlementId: null,
+      closedAt: null,
+      closedSettlementId: null,
     }
     expect(movementSelectability(row({ id: 't2', kind: 'transferencia', transfer }), ctx()).canDelete).toBe(true)
   })
@@ -139,8 +143,30 @@ describe('qué se puede eliminar', () => {
       createdBy: meId,
       mpOperationId: null,
       settlementId: 's1',
+      closedAt: null,
+      closedSettlementId: null,
     }
     const result = movementSelectability(row({ id: 't3', kind: 'transferencia', transfer }), ctx())
+    expect(result.canDelete).toBe(false)
+    expect(result.reason).toBe('Para cambiarla, deshacé el saldo')
+  })
+
+  it('bloquea transferencia cerrada al saldar', () => {
+    const transfer: Transfer = {
+      id: 't4',
+      fromId: meId,
+      toId: partner,
+      amount: 500,
+      transferredOn: '2026-11-03',
+      period: '2026-11-01',
+      notes: null,
+      createdBy: meId,
+      mpOperationId: null,
+      settlementId: null,
+      closedAt: '2026-11-18T12:00:00Z',
+      closedSettlementId: 's1',
+    }
+    const result = movementSelectability(row({ id: 't4', kind: 'transferencia', transfer }), ctx())
     expect(result.canDelete).toBe(false)
     expect(result.reason).toBe('Para cambiarla, deshacé el saldo')
   })

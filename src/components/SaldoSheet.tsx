@@ -12,6 +12,7 @@ import {
   formatMoney,
   formatPercent,
   moneyDraftFromAmount,
+  normalizeMoney,
   parseMoneyInput,
   sanitizeMoneyDraft,
 } from '../lib/format.ts'
@@ -24,6 +25,8 @@ import {
   settledMonthBanner,
 } from '../lib/settle.ts'
 import type { SplitResult, SplitRow } from '../lib/split.ts'
+import type { Transfer } from '../lib/transfers.ts'
+import { householdDebt } from '../lib/debt.ts'
 
 export function SaldoSheet({
   open,
@@ -31,6 +34,7 @@ export function SaldoSheet({
   data,
   meId,
   month,
+  transfers,
   onRefresh,
 }: {
   open: boolean
@@ -38,6 +42,7 @@ export function SaldoSheet({
   data: FinanceData
   meId: string
   month: string
+  transfers: readonly Transfer[]
   onRefresh: () => Promise<void>
 }) {
   const [confirm, setConfirm] = useState<'settle' | 'undo' | null>(null)
@@ -49,25 +54,37 @@ export function SaldoSheet({
 
   const otherId = partnerId(data, meId)
   const split = monthSplit(data)
+  const settled = Boolean(data.settlement)
+  const debt = householdDebt({
+    meId,
+    partnerId: otherId,
+    month,
+    transfers,
+    split,
+    monthSettled: settled,
+  })
   const plan = planMonthSettlement({
     month,
     meId,
     partnerId: otherId,
     split,
-    alreadySettled: Boolean(data.settlement),
+    transfers,
+    alreadySettled: settled,
   })
   const people = [...split.rows].sort((a, b) => personRank(a.name) - personRank(b.name))
   const partner = people.find((row) => row.id !== meId) ?? null
-  const aMano = plan.amount === 0 && !data.settlement
-  const settled = Boolean(data.settlement)
+  const partnerName = partner?.name ?? 'tu compañera'
+  const aMano = plan.amount === 0 && !settled
   const meIsCreditor = plan.creditorId === meId
   const paidParsed = parseMoneyInput(paidDraft)
   const paidCheck = checkSettlePaidAmount(paidParsed ?? 0, plan.amount)
   const forgivenCopy = paidCheck.ok ? settleForgivenCopy(paidCheck.forgiven) : null
+  const transfersAbs = normalizeMoney(Math.abs(plan.transfersPart))
+  const sharedAbs = normalizeMoney(Math.abs(plan.sharedPart))
 
   function openSettleConfirm() {
     setPaidDraft(moneyDraftFromAmount(plan.amount))
-    setRegisterTransfer(true)
+    setRegisterTransfer(plan.amount > 0)
     setConfirm('settle')
   }
 
@@ -89,7 +106,7 @@ export function SaldoSheet({
         amount: paidCheck.paid,
         expenseAmount: plan.expenseAmount,
         expenseDebtorId: plan.expenseDebtorId,
-        registerTransfer,
+        registerTransfer: plan.amount > 0 ? registerTransfer : false,
       })
       closeSettleConfirm()
       setSettledNote(true)
@@ -135,15 +152,33 @@ export function SaldoSheet({
               </div>
             ) : (
               <>
-                <p className="mt-2 text-lg font-semibold">{partner ? debtCopy(meId, split) : 'Sin compañera'}</p>
+                <p className="mt-2 text-lg font-semibold">
+                  {partner ? debtCopy(meId, partnerName, debt) : 'Sin compañera'}
+                </p>
                 <div className="mt-2 flex items-end justify-between gap-3">
                   <p className="whitespace-nowrap font-display text-[36px] font-semibold leading-none">
-                    {formatMoney(plan.amount || split.amount)}
+                    {formatMoney(plan.amount)}
                   </p>
                   <Plantita width={46} height={60} />
                 </div>
               </>
             )}
+            {transfersAbs > 0 || sharedAbs > 0 ? (
+              <div className="mt-3 space-y-1 border-t border-dashed border-tinta/30 pt-3 text-sm font-semibold">
+                {transfersAbs > 0 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span>Transferencias pendientes</span>
+                    <span className="whitespace-nowrap">{formatMoney(transfersAbs)}</span>
+                  </div>
+                ) : null}
+                {sharedAbs > 0 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span>Compartidos del mes</span>
+                    <span className="whitespace-nowrap">{formatMoney(sharedAbs)}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {settled ? (
               <div className="mt-4 space-y-2">
                 <p className="rounded-2xl border-[1.5px] border-tinta bg-azul-claro px-3 py-2 text-sm font-semibold">
@@ -153,11 +188,11 @@ export function SaldoSheet({
                   Deshacer saldo
                 </Button>
               </div>
-            ) : aMano ? null : (
-              <Button type="button" className="mt-4" tall onClick={openSettleConfirm} disabled={saving || !plan.canSettle}>
+            ) : plan.canSettle ? (
+              <Button type="button" className="mt-4" tall onClick={openSettleConfirm} disabled={saving}>
                 Saldar mes
               </Button>
-            )}
+            ) : null}
           </div>
 
           <div>
@@ -165,7 +200,7 @@ export function SaldoSheet({
             <p className="mt-1 text-sm font-medium text-gris">{shareCaption(split, people)}</p>
             <div className="mt-4 space-y-4">
               {people.map((row) => (
-                <PersonShare key={row.id} row={row} meId={meId} aMano={aMano} />
+                <PersonShare key={row.id} row={row} meId={meId} aMano={aMano && sharedAbs === 0} />
               ))}
             </div>
           </div>
@@ -181,10 +216,7 @@ export function SaldoSheet({
         </div>
         {settledNote ? (
           <div className="sticky bottom-0 mt-4 border-t border-linea-punteada bg-tarjeta px-1 py-3">
-            <Toast
-              onUndo={() => confirmUndo()}
-              onDone={() => setSettledNote(false)}
-            >
+            <Toast onUndo={() => confirmUndo()} onDone={() => setSettledNote(false)}>
               Mes saldado. Si te equivocaste, lo podés deshacer.
             </Toast>
           </div>
@@ -201,31 +233,41 @@ export function SaldoSheet({
         disabled={saving || !plan.canSettle || !paidCheck.ok}
         note="Lo podés deshacer desde el aviso de abajo."
       >
-        {partner && plan.amount > 0 ? (
+        {partner && plan.canSettle ? (
           <>
-            <p className="font-display text-2xl font-semibold text-tinta">{debtCopy(meId, split)}</p>
-            <div className="mt-3">
-              <MoneyField
-                label="Monto"
-                draft={paidDraft}
-                onDraft={(value) => setPaidDraft(sanitizeMoneyDraft(value))}
-                size="form"
-              />
-            </div>
-            {forgivenCopy ? (
-              <p className="mt-2 text-base font-semibold text-gris">{forgivenCopy}</p>
-            ) : null}
-            <p className="mt-2 text-base font-semibold text-gris">
-              {settleTransferConfirmCopy(registerTransfer, meIsCreditor)}
+            <p className="font-display text-2xl font-semibold text-tinta">
+              {debtCopy(meId, partnerName, debt)}
             </p>
-            <div className="mt-3">
-              <Toggle
-                label="Registrar la transferencia"
-                checked={registerTransfer}
-                onClick={() => setRegisterTransfer((value) => !value)}
-                disabled={saving}
-              />
-            </div>
+            {plan.amount > 0 ? (
+              <>
+                <div className="mt-3">
+                  <MoneyField
+                    label="Monto"
+                    draft={paidDraft}
+                    onDraft={(value) => setPaidDraft(sanitizeMoneyDraft(value))}
+                    size="form"
+                  />
+                </div>
+                {forgivenCopy ? (
+                  <p className="mt-2 text-base font-semibold text-gris">{forgivenCopy}</p>
+                ) : null}
+                <p className="mt-2 text-base font-semibold text-gris">
+                  {settleTransferConfirmCopy(registerTransfer, meIsCreditor)}
+                </p>
+                <div className="mt-3">
+                  <Toggle
+                    label="Registrar la transferencia"
+                    checked={registerTransfer}
+                    onClick={() => setRegisterTransfer((value) => !value)}
+                    disabled={saving}
+                  />
+                </div>
+              </>
+            ) : (
+              <p className="mt-2 text-base font-semibold text-gris">
+                Están a mano: se marca el mes como saldado, sin transferencia nueva.
+              </p>
+            )}
             <p className="mt-3 text-base font-semibold text-gris">
               El mes queda marcado como saldado. Si te equivocás, lo podés deshacer.
             </p>

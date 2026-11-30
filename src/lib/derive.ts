@@ -1,5 +1,6 @@
 import type { FinanceData } from './api.ts'
-import { debtSentence, splitByPercents, type SplitResult } from './split.ts'
+import { debtPhrase, householdDebt, type DebtTransfer, type HouseholdDebt } from './debt.ts'
+import { type SplitResult, splitByPercents } from './split.ts'
 
 export function partnerId(data: FinanceData, meId: string): string | null {
   return Object.keys(data.names).find((id) => id !== meId) ?? null
@@ -24,8 +25,27 @@ export function myPrivateSpent(data: FinanceData, meId: string): number {
     .filter((expense) => !expense.isShared && expense.ownerId === meId)
     .reduce((sum, expense) => sum + expense.amount, 0)
 }
-export function debtCopy(meId: string, result: SplitResult): string {
-  return debtSentence(meId, result)
+
+/** Frase del saldo (transferencias + compartidos). */
+export function debtCopy(meId: string, partnerName: string, debt: HouseholdDebt): string {
+  return debtPhrase(meId, partnerName, debt)
+}
+
+export function monthDebt(input: {
+  meId: string
+  partnerId: string | null
+  month: string
+  data: FinanceData
+  transfers: readonly DebtTransfer[]
+}): HouseholdDebt {
+  return householdDebt({
+    meId: input.meId,
+    partnerId: input.partnerId,
+    month: input.month,
+    transfers: input.transfers,
+    split: monthSplit(input.data),
+    monthSettled: Boolean(input.data.settlement),
+  })
 }
 
 /** Gastado es plata que salió en gastos. Los aportes/retiros van aparte (P14). */

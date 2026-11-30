@@ -53,7 +53,7 @@ export function movementSelectability(row: SelectableInputRow, ctx: SelectableCo
     return { canDelete: false, reason: 'Es el pago de un gasto fijo: se deshace en Gastos fijos.' }
   }
   if (row.transfer) {
-    if (row.transfer.settlementId) {
+    if (row.transfer.settlementId || row.transfer.closedAt) {
       return {
         canDelete: false,
         reason: 'Para cambiarla, deshacé el saldo',

@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(15);
 
 insert into auth.users (id, email, raw_user_meta_data)
 values
@@ -14,6 +14,19 @@ set household_id = 'c0c0c0c0-c0c0-40c0-80c0-c0c0c0c0c0c0'
 where id in (
   'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1',
   'c2c2c2c2-c2c2-42c2-82c2-c2c2c2c2c2c2'
+);
+
+insert into public.household_split_settings (
+  household_id, mode, percent_by_user, effective_from, created_by
+) values (
+  'c0c0c0c0-c0c0-40c0-80c0-c0c0c0c0c0c0',
+  'manual',
+  jsonb_build_object(
+    'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1', 60,
+    'c2c2c2c2-c2c2-42c2-82c2-c2c2c2c2c2c2', 40
+  ),
+  '2026-11-01',
+  'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1'
 );
 
 insert into public.categories (id, household_id, name, emoji, icon)
@@ -39,6 +52,7 @@ insert into public.expenses (
   true
 );
 
+-- Manual abierta: suma a D. D = 500 + 4000 = 4500.
 insert into public.transfers (id, from_id, to_id, amount, transferred_on, period, notes, created_by)
 values (
   'c8c8c8c8-c8c8-48c8-88c8-c8c8c8c8c8c8',
@@ -59,6 +73,7 @@ select set_config(
 );
 set local role authenticated;
 
+-- Saldar por menos (4000 de D=4500) cierra transferencias abiertas igual.
 select lives_ok(
   $$select public.settle_shared_month(
       '2026-11-01',
@@ -75,7 +90,13 @@ select lives_ok(
 select is(
   (select count(*) from public.transfers where period = '2026-11-01'),
   1::bigint,
-  'sin transferencia: solo queda la manual'
+  'sin transferencia nueva: solo queda la manual'
+);
+
+select is(
+  (select closed_at is not null from public.transfers where id = 'c8c8c8c8-c8c8-48c8-88c8-c8c8c8c8c8c8'),
+  true,
+  'saldar cierra la transferencia manual abierta'
 );
 
 select lives_ok(
@@ -83,6 +104,12 @@ select lives_ok(
       (select id from public.settlements where month = '2026-11-01')
     )$$,
   'deshacer sin transferencia vinculada'
+);
+
+select is(
+  (select closed_at is null from public.transfers where id = 'c8c8c8c8-c8c8-48c8-88c8-c8c8c8c8c8c8'),
+  true,
+  'undo reabre la transferencia manual'
 );
 
 select lives_ok(

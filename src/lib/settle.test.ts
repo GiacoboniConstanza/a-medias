@@ -11,6 +11,7 @@ import {
   settledMonthBanner,
 } from './settle.ts'
 import { splitByPercents, type SplitResult } from './split.ts'
+import type { DebtTransfer } from './debt.ts'
 
 const coty = 'coty'
 const maru = 'maru'
@@ -35,13 +36,20 @@ const aMano = splitByPercents(
 
 const pocket = monthPocket({ base: 900_000, privateSpent: 72_000, sharedPaid: 30_000, extras: 300_000 })
 
+function t(
+  partial: Partial<DebtTransfer> & Pick<DebtTransfer, 'fromId' | 'toId' | 'amount' | 'period'>,
+): DebtTransfer {
+  return { settlementId: null, closedAt: null, ...partial }
+}
+
 describe('saldar el mes', () => {
-  it('saldar arma el neto solo con el reparto de gastos', () => {
+  it('saldar arma D con compartidos (sin transferencias)', () => {
     const plan = planMonthSettlement({
       month: '2026-11-01',
       meId: coty,
       partnerId: maru,
       split: maruDebe,
+      transfers: [],
       alreadySettled: false,
     })
     expect(plan.expenseAmount).toBe(156_921.2)
@@ -52,15 +60,34 @@ describe('saldar el mes', () => {
     expect(plan.expenseDebtorId).toBe(maru)
   })
 
-  it('a mano no se puede saldar', () => {
+  it('a mano con compartidos equilibrados se puede cerrar el mes', () => {
     const plan = planMonthSettlement({
       month: '2026-11-01',
       meId: coty,
       partnerId: maru,
       split: aMano,
+      transfers: [],
       alreadySettled: false,
     })
     expect(plan.amount).toBe(0)
+    expect(plan.canSettle).toBe(true)
+    expect(plan.debtorId).toBe(maru)
+    expect(plan.creditorId).toBe(coty)
+  })
+
+  it('sin nada (sin compartidos ni transferencias) no se puede saldar', () => {
+    const empty = splitByPercents(0, [
+      { id: coty, name: 'Coty', percent: 50, paid: 0 },
+      { id: maru, name: 'Maru', percent: 50, paid: 0 },
+    ], false)
+    const plan = planMonthSettlement({
+      month: '2026-11-01',
+      meId: coty,
+      partnerId: maru,
+      split: empty,
+      transfers: [],
+      alreadySettled: false,
+    })
     expect(plan.canSettle).toBe(false)
     expect(plan.blockedReason).toBe('No hay nada para saldar este mes.')
   })
@@ -71,16 +98,44 @@ describe('saldar el mes', () => {
       meId: coty,
       partnerId: maru,
       split: maruDebe,
+      transfers: [],
       alreadySettled: true,
     })
     expect(plan.canSettle).toBe(false)
-    expect(plan.amount).toBe(156_921.2)
+    // Mes saldado: sharedPart = 0; sin transferencias abiertas → D = 0.
+    expect(plan.sharedPart).toBe(0)
+    expect(plan.amount).toBe(0)
+  })
+
+  it('suma transferencias abiertas al saldo', () => {
+    const plan = planMonthSettlement({
+      month: '2026-12-01',
+      meId: coty,
+      partnerId: maru,
+      split: splitByPercents(
+        40_000,
+        [
+          { id: coty, name: 'Coty', percent: 50, paid: 0 },
+          { id: maru, name: 'Maru', percent: 50, paid: 40_000 },
+        ],
+        false,
+      ),
+      transfers: [t({ fromId: coty, toId: maru, amount: 60_000, period: '2026-12-01' })],
+      alreadySettled: false,
+    })
+    expect(plan.transfersPart).toBe(60_000)
+    expect(plan.sharedPart).toBe(-20_000)
+    expect(plan.amount).toBe(40_000)
+    expect(plan.debtorId).toBe(maru)
   })
 
   it('cierra centavos impares del reparto', () => {
     const odd: SplitResult = {
       total: 0.03,
-      rows: [],
+      rows: [
+        { id: coty, name: 'Coty', percent: 50, share: 0.015, paid: 0, balance: -0.02 },
+        { id: maru, name: 'Maru', percent: 50, share: 0.015, paid: 0.03, balance: 0.02 },
+      ],
       debtorId: coty,
       creditorId: maru,
       amount: 0.02,
@@ -91,6 +146,7 @@ describe('saldar el mes', () => {
       meId: coty,
       partnerId: maru,
       split: odd,
+      transfers: [],
       alreadySettled: false,
     })
     expect(plan.amount).toBe(0.02)
@@ -109,13 +165,13 @@ describe('saldar el mes', () => {
       meId: coty,
       partnerId: maru,
       split: maruDebe,
+      transfers: [],
       alreadySettled: false,
     })
     expect(plan.expenseAmount).toBe(156_921.2)
     expect(plan.amount).toBe(156_921.2)
     const before = loanMonthEffect(coty, '2026-11-01', [])
     expect(remainingAfterLoans(cash.income, cash.spent, before.net)).toBe(900)
-    // Transferencia migrada desde un préstamo viejo: mueve Te quedan, no el saldo.
     const after = loanMonthEffect(coty, '2026-11-01', [
       { fromId: coty, toId: maru, amount: 300, period: '2026-11-01' },
     ])
@@ -142,6 +198,7 @@ describe('saldar el mes', () => {
     expect(checkSettlePaidAmount(4000.01, 4000).ok).toBe(false)
     expect(checkSettlePaidAmount(4000, 4000)).toMatchObject({ ok: true, paid: 4000, forgiven: 0 })
     expect(checkSettlePaidAmount(2500, 4000)).toMatchObject({ ok: true, paid: 2500, forgiven: 1500 })
+    expect(checkSettlePaidAmount(0, 0)).toMatchObject({ ok: true, paid: 0, forgiven: 0 })
     expect(settleForgivenCopy(0)).toBeNull()
     expect(settleForgivenCopy(1500)).toBe(`Se cierra con ${formatMoney(1500)} de diferencia`)
     expect(settledMonthBanner(4000, 4000)).toBe('Mes saldado.')

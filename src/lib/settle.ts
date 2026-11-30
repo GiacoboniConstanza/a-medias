@@ -1,13 +1,18 @@
+import { householdDebt, type DebtTransfer } from './debt.ts'
 import { formatMoney, normalizeMoney } from './format.ts'
 import type { SplitResult } from './split.ts'
 
 export type MonthSettlementPlan = {
   month: string
+  /** Neto de compartidos (|partner.balance| del mes); 0 si mes saldado. */
   expenseAmount: number
   expenseDebtorId: string | null
   debtorId: string | null
   creditorId: string | null
+  /** |D| saldo total (transferencias + compartidos). */
   amount: number
+  transfersPart: number
+  sharedPart: number
   canSettle: boolean
   blockedReason: string | null
 }
@@ -16,40 +21,60 @@ function periodKey(value: string): string {
   return value.slice(0, 10)
 }
 
-/** Arma el saldo del mes. Solo el reparto de gastos compartidos (P2). */
+/**
+ * Arma el saldo del mes: transferencias abiertas + neto de compartidos.
+ * canSettle si D>0, o D=0 con compartidos del mes aún sin saldar.
+ */
 export function planMonthSettlement(input: {
   month: string
   meId: string
   partnerId: string | null
   split: SplitResult
+  transfers: readonly DebtTransfer[]
   alreadySettled: boolean
 }): MonthSettlementPlan {
-  const expenseAmount = normalizeMoney(input.split.amount)
-  let expenseSigned = 0
-  if (expenseAmount !== 0 && input.split.creditorId === input.meId) expenseSigned = expenseAmount
-  else if (expenseAmount !== 0 && input.split.debtorId === input.meId) expenseSigned = -expenseAmount
-  const net = normalizeMoney(expenseSigned)
-  let debtorId: string | null = null
-  let creditorId: string | null = null
-  let amount = 0
-  if (input.partnerId && net !== 0) {
-    amount = normalizeMoney(Math.abs(net))
-    if (net > 0) {
-      creditorId = input.meId
-      debtorId = input.partnerId
-    } else {
-      debtorId = input.meId
-      creditorId = input.partnerId
-    }
-  }
-  const canSettle = !input.alreadySettled && amount > 0 && debtorId !== null && creditorId !== null
+  const debt = householdDebt({
+    meId: input.meId,
+    partnerId: input.partnerId,
+    month: input.month,
+    transfers: input.transfers,
+    split: input.split,
+    monthSettled: input.alreadySettled,
+  })
+  const expenseAmount = normalizeMoney(Math.abs(debt.sharedPart))
+  const expenseDebtorId =
+    expenseAmount > 0
+      ? debt.sharedPart > 0
+        ? input.partnerId
+        : debt.sharedPart < 0
+          ? input.meId
+          : null
+      : null
+  // sharedPart > 0 → partner me debe por compartidos → partner is expense debtor
+  // Actually sharedPart = -partner.balance. If partner.balance < 0, partner paid less → partner owes → expenseDebtorId = partner
+  // partner.balance < 0 ⇒ sharedPart > 0 ⇒ expenseDebtorId = partnerId ✓
+  // partner.balance > 0 ⇒ sharedPart < 0 ⇒ I owe on shared ⇒ expenseDebtorId = meId ✓
+
+  const canCloseEven =
+    debt.amount === 0 && input.split.total > 0 && input.partnerId != null
+  const canSettle =
+    !input.alreadySettled &&
+    input.partnerId != null &&
+    ((debt.amount > 0 && debt.debtorId != null && debt.creditorId != null) || canCloseEven)
+
+  // D=0: igual hace falta deudora/acreedora en settlements (monto 0, sin transferencia).
+  const debtorId = debt.debtorId ?? (canCloseEven ? input.partnerId : null)
+  const creditorId = debt.creditorId ?? (canCloseEven ? input.meId : null)
+
   return {
     month: periodKey(input.month),
     expenseAmount,
-    expenseDebtorId: expenseAmount > 0 ? input.split.debtorId : null,
+    expenseDebtorId: expenseAmount > 0 ? expenseDebtorId : null,
     debtorId,
     creditorId,
-    amount,
+    amount: debt.amount,
+    transfersPart: debt.transfersPart,
+    sharedPart: debt.sharedPart,
     canSettle,
     blockedReason: input.alreadySettled || canSettle ? null : 'No hay nada para saldar este mes.',
   }
@@ -75,10 +100,20 @@ export type SettlePaidCheck = {
   error: string | null
 }
 
-/** Monto a pagar al saldar: > 0 y ≤ saldo total, 2 decimales. */
+/**
+ * Monto a pagar al saldar.
+ * Si total es 0 (cerrar mes a mano), solo acepta paid = 0.
+ * Si total > 0: 0 < paid ≤ total.
+ */
 export function checkSettlePaidAmount(paidRaw: number, total: number): SettlePaidCheck {
   const paid = normalizeMoney(paidRaw)
   const max = normalizeMoney(total)
+  if (max === 0) {
+    if (paid !== 0) {
+      return { ok: false, paid, forgiven: 0, error: 'Este mes está a mano: el monto tiene que ser 0.' }
+    }
+    return { ok: true, paid: 0, forgiven: 0, error: null }
+  }
   if (!(paid > 0) || paid > max) {
     return {
       ok: false,

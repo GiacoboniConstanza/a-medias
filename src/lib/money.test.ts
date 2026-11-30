@@ -3,7 +3,7 @@ import { monthPocket } from './derive.ts'
 import { formatMoney, parseMoneyInput, toCents } from './format.ts'
 import { iconByName, ICON_CHOICES, DEFAULT_ICON } from './icons.ts'
 import { monthTitle } from './month.ts'
-import { debtSentence, splitShared } from './split.ts'
+import { pairBalance, splitShared } from './split.ts'
 
 describe('reparto del boceto', () => {
   const result = splitShared(352_000, [
@@ -19,8 +19,8 @@ describe('reparto del boceto', () => {
   })
 
   it('dice quién le debe a quién', () => {
-    expect(debtSentence('coty', result)).toBe('Maru puso de menos $ 84.000,00')
-    expect(debtSentence('maru', result)).toBe('Coty puso de más $ 84.000,00')
+    expect(pairBalance('coty', result).sentence).toBe('Maru te debe $ 84.000,00')
+    expect(pairBalance('maru', result).sentence).toBe('Le debés a Coty $ 84.000,00')
   })
 })
 

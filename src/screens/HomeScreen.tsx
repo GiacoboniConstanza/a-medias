@@ -15,10 +15,10 @@ import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
-import { loadBudgets, loadPlanItems } from '../lib/api.ts'
+import { loadBudgets } from '../lib/api.ts'
 import { budgetRowsForMonth, type BudgetRow } from '../lib/budget.ts'
-import { debtCopy, monthPocket, monthSplit, myPrivateSpent, partnerId } from '../lib/derive.ts'
-import { fixedExpensesTotal } from '../lib/fixed-total.ts'
+import { isOpenDebtTransfer } from '../lib/debt.ts'
+import { debtCopy, monthDebt, monthPocket, myPrivateSpent, partnerId } from '../lib/derive.ts'
 import { sumPaidBy } from '../lib/period.ts'
 import {
   estimatedFixedLine,
@@ -30,9 +30,15 @@ import {
 } from '../lib/home-card.ts'
 import { formatMoney } from '../lib/format.ts'
 import { iconSurface } from '../lib/icons.ts'
-import { loanMonthEffect, loadLoanMovements, type PeriodLoan, type PeriodRepayment } from '../lib/transfers.ts'
+import {
+  loadLoanMovements,
+  loadTransfers,
+  loanMonthEffect,
+  type PeriodLoan,
+  type PeriodRepayment,
+  type Transfer,
+} from '../lib/transfers.ts'
 import { isHubHome } from '../lib/modules.ts'
-import { planCommitted, planMargin, planRemaining, planSalaryForMonth } from '../lib/plans.ts'
 import { effectiveSalary } from '../lib/salary.ts'
 
 function yearBannerKey(userId: string, year: number) {
@@ -60,6 +66,7 @@ export function HomeScreen() {
     loans: [],
     repayments: [],
   })
+  const [transfers, setTransfers] = useState<Transfer[]>([])
   const [budgetRows, setBudgetRows] = useState<BudgetRow[] | null>(null)
   const [budgetLoading, setBudgetLoading] = useState(false)
   const [budgetError, setBudgetError] = useState('')
@@ -70,6 +77,7 @@ export function HomeScreen() {
   const meId = profile?.id ?? ''
   const otherId = data && meId ? partnerId(data, meId) : null
   const hasShared = Boolean(data?.monthExpenses.some((expense) => expense.isShared))
+  const hasOpenTransfers = transfers.some((row) => isOpenDebtTransfer(row, month))
 
   useEffect(() => {
     const notice = (location.state as { notice?: string } | null)?.notice
@@ -87,6 +95,13 @@ export function HomeScreen() {
       })
       .catch(() => {
         if (active) setTransferMoves({ loans: [], repayments: [] })
+      })
+    loadTransfers()
+      .then((rows) => {
+        if (active) setTransfers(rows)
+      })
+      .catch(() => {
+        if (active) setTransfers([])
       })
     return () => {
       active = false
@@ -118,12 +133,12 @@ export function HomeScreen() {
 
   useEffect(() => {
     if (!saldoOpen) return
-    if (!otherId || !hasShared) {
+    if (!otherId || !(hasShared || hasOpenTransfers)) {
       const next = new URLSearchParams(params)
       next.delete('saldo')
       setParams(next, { replace: true })
     }
-  }, [saldoOpen, otherId, hasShared, params, setParams])
+  }, [saldoOpen, otherId, hasShared, hasOpenTransfers, params, setParams])
 
   if (!profile) return null
 
@@ -145,7 +160,6 @@ export function HomeScreen() {
   }
   if (!data) return <p className="py-16 text-center font-semibold text-tinta">{error}</p>
 
-  const split = monthSplit(data)
   const base = effectiveSalary(data.salaryHistory, month)
   const privateSpent = myPrivateSpent(data, meId)
   const sharedPaid = sumPaidBy(
@@ -172,7 +186,9 @@ export function HomeScreen() {
   })
   const margin = estimatedMargin(remaining, estimatedFixed)
   const amountTone = remaining < 0 ? 'text-rosa-texto' : 'text-title'
-  const aMano = hasShared && split.amount === 0
+  const debt = monthDebt({ meId, partnerId: otherId, month, data, transfers })
+  const showSaldo = Boolean(otherId) && (hasShared || hasOpenTransfers)
+  const aMano = debt.even
   const settled = Boolean(data.settlement)
 
   function closeBanner() {
@@ -221,7 +237,7 @@ export function HomeScreen() {
         <MonthSwitcher />
 
         {otherId ? (
-          hasShared ? (
+          showSaldo ? (
             <button type="button" aria-haspopup="dialog" onClick={openSaldo} className="mt-3 w-full text-left text-tinta">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="inline-flex items-center gap-2 font-display text-lg font-semibold">
@@ -236,9 +252,11 @@ export function HomeScreen() {
                 </div>
               ) : (
                 <>
-                  <p className="mt-2 text-lg font-semibold">{debtCopy(meId, split)}</p>
+                  <p className="mt-2 text-lg font-semibold">{debtCopy(meId, partnerName, debt)}</p>
                   <div className="mt-1 flex items-end justify-between gap-3">
-                    <p className="whitespace-nowrap font-display text-[36px] font-semibold leading-none">{formatMoney(split.amount)}</p>
+                    <p className="whitespace-nowrap font-display text-[36px] font-semibold leading-none">
+                      {formatMoney(debt.amount)}
+                    </p>
                     <Plantita width={46} height={60} />
                   </div>
                 </>
@@ -351,57 +369,30 @@ export function HomeScreen() {
       </Toast>
 
       {otherId && hasShared ? (
-        <SaldoSheet open={saldoOpen} onClose={closeSaldo} data={data} meId={meId} month={month} onRefresh={refresh} />
+        <SaldoSheet
+          open={saldoOpen}
+          onClose={closeSaldo}
+          data={data}
+          meId={meId}
+          month={month}
+          transfers={transfers}
+          onRefresh={async () => {
+            await refresh()
+            const rows = await loadTransfers().catch(() => [] as Transfer[])
+            setTransfers(rows)
+          }}
+        />
       ) : null}
     </>
   )
 }
 
 function PlansHomeCard() {
-  const { profile } = useAuth()
-  const { month } = useMonth()
-  const { data } = useFinance()
-  const [count, setCount] = useState(0)
-  const [remaining, setRemaining] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (!profile?.householdId || !data) return
-    let active = true
-    void loadPlanItems(profile.householdId)
-      .then((items) => {
-        if (!active) return
-        setCount(items.length)
-        const meId = profile.id
-        const otherId = partnerId(data, meId)
-        const fixedCard = fixedExpensesTotal({
-          items: data.fixed.filter((item) => item.applies && !item.pausedAt),
-          meId,
-          partnerId: otherId,
-          partnerName: '',
-          splitPercents: data.splitPercents,
-          filtersActive: false,
-        })
-        const salary = planSalaryForMonth(data.salaryHistory, month)
-        const margin = planMargin(salary, fixedCard?.myShare ?? 0, fixedCard?.privateTotal ?? 0)
-        if (margin == null || items.length === 0) {
-          setRemaining(null)
-          return
-        }
-        setRemaining(planRemaining(margin, planCommitted(items, meId, otherId, data.splitPercents, month)))
-      })
-      .catch(() => {
-        if (active) setCount(0)
-      })
-    return () => {
-      active = false
-    }
-  }, [profile, data, month])
-
   const surface = iconSurface('couch')
   return (
     <Link
       to="/planes"
-      className="mt-3 grid min-h-[72px] w-full grid-cols-[40px_1fr_24px] items-center gap-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left"
+      className="mt-3 grid min-h-11 w-full grid-cols-[40px_1fr_24px] items-center gap-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left"
     >
       <span
         className="grid h-10 w-10 place-items-center rounded-full border-2 text-base"
@@ -409,16 +400,7 @@ function PlansHomeCard() {
       >
         <AppIcon name="couch" />
       </span>
-      <span className="min-w-0">
-        <span className="block font-display text-lg font-semibold text-tinta">Planes</span>
-        {count === 0 || remaining == null ? (
-          <span className="text-sm font-bold text-azul-ink">Armar un plan</span>
-        ) : (
-          <span className="text-sm font-semibold text-gris">
-            Te queda <span className="font-display text-[22px] font-semibold text-tinta">{formatMoney(remaining)}</span>
-          </span>
-        )}
-      </span>
+      <span className="min-w-0 font-display text-lg font-semibold text-tinta">Planes</span>
       <AppIcon name="chevron-right" className="justify-self-end text-tinta" />
     </Link>
   )

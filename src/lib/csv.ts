@@ -1,4 +1,5 @@
 import { formatMoney, normalizeMoney } from './format.ts'
+import type { HouseholdDebt } from './debt.ts'
 import type { SplitResult } from './split.ts'
 
 export type CsvExpense = {
@@ -17,7 +18,12 @@ function csvMoney(value: number): string {
   return normalizeMoney(value).toFixed(2).replace('.', ',')
 }
 
-export function buildSharedCsv(expenses: CsvExpense[], split: SplitResult): string {
+/** CSV de compartidos: incluye «Compartidos» (neto del reparto) y «Saldo total» (D). */
+export function buildSharedCsv(
+  expenses: CsvExpense[],
+  split: SplitResult,
+  debt?: Pick<HouseholdDebt, 'amount' | 'even'>,
+): string {
   const lines = ['Fecha;Gasto;Pagó;Monto']
   for (const expense of expenses) {
     lines.push(
@@ -31,7 +37,9 @@ export function buildSharedCsv(expenses: CsvExpense[], split: SplitResult): stri
     lines.push(`${cell(row.name)};${row.percent};${csvMoney(row.share)};${csvMoney(row.paid)}`)
   }
   lines.push('')
-  lines.push(`Saldo;${split.amount === 0 ? 'A mano' : formatMoney(split.amount)}`)
+  lines.push(`Compartidos;${split.amount === 0 ? 'A mano' : formatMoney(split.amount)}`)
+  const total = debt ?? { amount: split.amount, even: split.amount === 0 }
+  lines.push(`Saldo total;${total.even || total.amount === 0 ? 'A mano' : formatMoney(total.amount)}`)
   return `\uFEFF${lines.join('\n')}`
 }
 

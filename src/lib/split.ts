@@ -130,17 +130,6 @@ function finishSplit(total: number, rows: SplitRow[], usedEvenSplit: boolean): S
   return { total: normalizeMoney(total), rows, debtorId, creditorId, amount, usedEvenSplit }
 }
 
-export function debtSentence(meId: string, result: SplitResult): string {
-  if (result.rows.length < 2) return 'Cuando se sume tu compañera, calculamos el reparto.'
-  const partner = result.rows.find((row) => row.id !== meId)
-  if (!partner) return 'Cuando se sume tu compañera, calculamos el reparto.'
-  const gap = normalizeMoney(partner.balance)
-  if (gap === 0) return 'Están a mano este mes.'
-  const money = formatMoney(Math.abs(gap))
-  if (gap > 0) return `${partner.name} puso de más ${money}`
-  return `${partner.name} puso de menos ${money}`
-}
-
 export type PairBalance = {
   even: boolean
   sentence: string
@@ -149,14 +138,20 @@ export type PairBalance = {
   partnerName: string | null
 }
 
-/** Lo que cada una pagó y la frase del saldo, a partir del mismo reparto. */
+/** Lo que cada una pagó y la frase del saldo (solo compartidos; sin transferencias). */
 export function pairBalance(meId: string, result: SplitResult): PairBalance {
   const mine = result.rows.find((row) => row.id === meId) ?? null
   const partner = result.rows.find((row) => row.id !== meId) ?? null
   const even = result.rows.length >= 2 && result.amount === 0
+  const name = partner?.name ?? 'tu compañera'
+  let sentence = 'Están a mano'
+  if (!even && partner) {
+    const money = formatMoney(result.amount)
+    sentence = result.creditorId === meId ? `${name} te debe ${money}` : `Le debés a ${name} ${money}`
+  }
   return {
     even,
-    sentence: even ? 'Están a mano' : debtSentence(meId, result),
+    sentence,
     myPaid: mine?.paid ?? 0,
     partnerPaid: partner?.paid ?? 0,
     partnerName: partner?.name ?? null,

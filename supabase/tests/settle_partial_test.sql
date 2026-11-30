@@ -16,6 +16,19 @@ where id in (
   'e2e2e2e2-e2e2-42e2-82e2-e2e2e2e2e2e2'
 );
 
+insert into public.household_split_settings (
+  household_id, mode, percent_by_user, effective_from, created_by
+) values (
+  'e0e0e0e0-e0e0-40e0-80e0-e0e0e0e0e0e0',
+  'manual',
+  jsonb_build_object(
+    'e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1', 60,
+    'e2e2e2e2-e2e2-42e2-82e2-e2e2e2e2e2e2', 40
+  ),
+  '2026-11-01',
+  'e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1'
+);
+
 insert into public.categories (id, household_id, name, emoji, icon)
 values (
   'e9e9e9e9-e9e9-49e9-89e9-e9e9e9e9e9e9',
@@ -47,7 +60,7 @@ select set_config(
 );
 set local role authenticated;
 
--- Rechazos
+-- D = 4000 (60/40, Coty pagó todo). Rechazos
 select throws_ok(
   $$select public.settle_shared_month(
       '2026-11-01',
@@ -75,7 +88,7 @@ select throws_ok(
     )$$,
   'P0001',
   'El monto a saldar no cierra',
-  'rechaza monto > neto'
+  'rechaza monto > D'
 );
 
 -- Parcial sin transferencia
@@ -101,7 +114,7 @@ select is(
 select is(
   (select expected_amount from public.settlements where month = '2026-11-01'),
   4000.00::numeric,
-  'expected_amount = neto'
+  'expected_amount = D'
 );
 
 select is(
@@ -150,7 +163,7 @@ select is(
 select is(
   (select expected_amount from public.settlements where month = '2026-11-01'),
   4000.00::numeric,
-  'con transferencia: expected_amount = neto'
+  'con transferencia: expected_amount = D'
 );
 
 select * from finish();

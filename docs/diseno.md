@@ -573,7 +573,7 @@ Sin toggle (no muestra cuentas). Panel de ayuda: uno por cada tarjeta de módulo
    - El número es la plata del mes: sueldo y extras, más lo que la otra le pasó, menos lo que ella pagó (privados y compartidos que pagó ella) y menos lo que ella le pasó. La parte teórica del 60/40 no entra.
    - **Contable:** el título "Te quedan" (`titulo-tarjeta`), el monto en `monto-hero` `primary` (o `alert-ink` si es negativo; aprobado, P11) y la plantita de 64 px. Debajo, una línea punteada y cuatro filas: "Cobraste", "Gastaste", "<nombre> te pasó" y "Le pasaste a <nombre>". Cobraste en `primary`, Gastaste en `alert-ink`, las transferencias en `lavender-ink`. **Sin link "Ver gastos"**: Gastos ya está en el menú (R29, sección 10).
    - **Amigable:** la plantita al lado del título, el mismo monto y las mismas cuatro filas. La frase del frasco (`jar.message`) usa ese mismo gastado. Si no hay sueldo, el link "Cargar sueldo base".
-7. Tarjeta "Saldo compartidos": fondo `card`, ícono `handshake` en un círculo `copper-soft` y la frase "Maru puso de más" o "Maru puso de menos" (o "Están a mano este mes"). No dice "te debe" y no suma transferencias. Lleva a Compartidos.
+7. Tarjeta "Saldo compartidos": fondo `card`, ícono `handshake` en un círculo `copper-soft` y la frase "Maru te debe" o "Le debés a Maru" (o "Están a mano"). El saldo suma las transferencias abiertas con el neto de compartidos. Lleva a Compartidos.
 8. El aviso **"Tu balance <año> está listo"**, debajo del Saldo: fila de 56 px en `sand-soft` con borde `line`, `chart-pie` en `primary`, el texto en Fredoka 500 de 16 px, "Ver" (48 × 48, `primary`, lleva a Mi año) y una X de 48 × 48 (`aria-label="Cerrar aviso"`). Aparece en los mismos casos que hoy en `develop` y la X lo oculta hasta el año siguiente (sección 10). El cierre se recuerda **en el dispositivo, con `localStorage`** (aprobado por Coty en la corrida 1, N27): en otro dispositivo o navegador el aviso vuelve a aparecer.
 9. Lo condicional que ya existe en `develop`, debajo y sin cambiar las reglas:
    - `SplitNotice`.
@@ -612,7 +612,7 @@ Boceto vigente en 11.1 (aprobado por Coty: Gastos, S10; formulario, S25).
 4. **Contable:**
    - **Reparto** (`scale-balanced`):
      - El chip de estado: "Sin saldar" o, después de saldar, **"Saldado"** (ícono `check`). Aprobado por Coty (P7).
-     - La frase "Maru puso de más" o "Maru puso de menos" y el monto de esa diferencia. Si pagaron justo su parte, "Están a mano". No suma el pendiente de las transferencias.
+     - La frase "Maru te debe" o "Le debés a Maru" y el monto. Si están a mano, "Están a mano". Suma las transferencias abiertas con el neto de compartidos.
      - El botón principal de 52 px "Saldar mes" sigue en esta tarjeta. Al confirmar, el reparto y las devoluciones se leen por separado: el reparto no cambia "Te quedan".
    - **Cómo se reparte** (`chart-simple`):
      - El subtítulo "Según sueldo base: Maru 40 % · Coty 60 %", con cada nombre en su color.
@@ -625,7 +625,7 @@ Boceto vigente en 11.1 (aprobado por Coty: Gastos, S10; formulario, S25).
    - "Exportar a planilla" como **enlace** (botón `ghost` de 52 px, `download` y texto en `primary`), no como botón arena (sección 10).
 5. **Amigable** · **boceto aprobado por Coty** (vigentes: `compartidos-amigable-390.png`, `compartidos-amigable-360.png`; de antes, con el encabezado reemplazado: `compartidos-390-amigable.png`, `compartidos-360-amigable.png`, `compartidos-confirmar-390-amigable.png`, `compartidos-confirmar-360-amigable.png`, `compartidos-saldado-390-amigable.png`, `compartidos-saldado-360-amigable.png`). Usa los datos de `FriendlyShared` (`SharedScreen.tsx:196–247`) con el estilo del Contable aprobado, y muestra en lugar de narrar:
    1. Encabezado de pestaña (igual que el Contable, con Opciones en "Amigable") y el selector de mes.
-   2. **Reparto**, primero y con la misma forma que el Contable: chip de estado, "Maru puso de más" o "puso de menos", la plantita y el monto de esa diferencia. Sin barra que sume gastos y transferencias.
+   2. **Reparto**, primero y con la misma forma que el Contable: chip de estado, "Maru te debe" o "Le debés a Maru", la plantita y el monto del saldo (transferencias + compartidos).
    3. **"Saldar mes" va adentro de esa tarjeta** (botón principal de 52 px), igual que en el Contable: un solo lugar para la misma acción en las dos vistas. En `develop` el botón está al final de la pantalla, después de toda la lista.
    4. **Quién pagó** (`wallet`): el total del mes a la derecha, una barra Coty (`alert`) / Maru (`lavender`) y las filas "Pagaste vos" (`alert-ink`) y "Pagó Maru" (`lavender-ink`), sin rayas entre filas. Reemplaza la grilla de 2 columnas, con los mismos datos (`myPaid`, `partnerPaid`).
    5. **Gastos compartidos**: filas de 64 px con el círculo de categoría de 40 px, el título en Fredoka 18 px, abajo "Pagó Maru" o "Pagaste vos" en el color de cada una y el chip "Nov" si corresponde, y el monto a la derecha. Sin círculos de iniciales. **Solo quién pagó**, sin monto de reparto (S2).

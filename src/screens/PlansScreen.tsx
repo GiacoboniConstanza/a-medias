@@ -16,14 +16,16 @@ import {
   loadPlanPartnerStatus,
   setPlanItemChosen,
   updatePlanItem,
-  type FixedItem,
 } from '../lib/api.ts'
-import { partnerId } from '../lib/derive.ts'
+import { monthPocket, myPrivateSpent, partnerId } from '../lib/derive.ts'
 import { amountFromDigits } from '../lib/format.ts'
-import { fixedExpensesTotal } from '../lib/fixed-total.ts'
+import { homeAccountingCard } from '../lib/home-card.ts'
 import { formatMoney, moneyDraftFromAmount, normalizeMoney } from '../lib/format.ts'
 import { isHubHome } from '../lib/modules.ts'
 import { useMonth } from '../context/MonthProvider.tsx'
+import { sumPaidBy } from '../lib/period.ts'
+import { effectiveSalary } from '../lib/salary.ts'
+import { loanMonthEffect, loadLoanMovements, type PeriodLoan, type PeriodRepayment } from '../lib/transfers.ts'
 import {
   boughtPlanItems,
   filterPlanItemsByTag,
@@ -31,12 +33,10 @@ import {
   openPlanItems,
   partnerStatusLabel,
   partnerStatusTone,
-  planCommitted,
+  planChosenCost,
   planItemShares,
-  planMargin,
-  planRemaining,
-  planSalaryForMonth,
   planTags,
+  planTeQueda,
   type PartnerPlanStatus,
   type PlanItem,
 } from '../lib/plans.ts'
@@ -65,6 +65,10 @@ export function PlansScreen() {
   const [sheetError, setSheetError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [boughtOpen, setBoughtOpen] = useState(false)
+  const [transferMoves, setTransferMoves] = useState<{ loans: PeriodLoan[]; repayments: PeriodRepayment[] }>({
+    loans: [],
+    repayments: [],
+  })
   const [toast, setToast] = useState(() => {
     const notice = (location.state as { toast?: string } | null)?.toast
     return notice ?? ''
@@ -87,6 +91,21 @@ export function PlansScreen() {
     void reload()
   }, [reload])
 
+  useEffect(() => {
+    if (!profile) return
+    let active = true
+    loadLoanMovements()
+      .then((rows) => {
+        if (active) setTransferMoves(rows)
+      })
+      .catch(() => {
+        if (active) setTransferMoves({ loans: [], repayments: [] })
+      })
+    return () => {
+      active = false
+    }
+  }, [profile, data])
+
   if (!profile?.householdId) return null
   if (loading && !data) return <p className="py-16 text-center font-bold text-muted">Cargando…</p>
   if (!data) return <p className="py-16 text-center font-bold text-tinta">{error}</p>
@@ -94,35 +113,24 @@ export function PlansScreen() {
   const meId = profile.id
   const otherId = partnerId(data, meId)
   const partnerName = (otherId ? data.names[otherId] : '') || 'tu compañera'
-  const salary = planSalaryForMonth(data.salaryHistory, month)
   const splitPercents = data.splitPercents
-  const fixedCard = fixedExpensesTotal({
-    items: data.fixed.filter((item: FixedItem) => item.applies && !item.pausedAt),
+  const base = effectiveSalary(data.salaryHistory, month)
+  const privateSpent = myPrivateSpent(data, meId)
+  const sharedPaid = sumPaidBy(
+    data.monthExpenses.filter((expense) => expense.isShared),
     meId,
-    partnerId: otherId,
-    partnerName,
-    splitPercents,
-    filtersActive: false,
-  })
-  const myFixedShare = fixedCard?.myShare ?? 0
-  const myPrivateFixed = fixedCard?.privateTotal ?? 0
-  const margin = planMargin(salary, myFixedShare, myPrivateFixed)
-  const committed = planCommitted(items, meId, otherId, splitPercents, month)
-  const remaining = margin == null ? null : planRemaining(margin, committed)
-  const chosenCost = planCommitted(
-    items.filter((item) => item.chosen && !item.expenseId),
-    meId,
-    otherId,
-    splitPercents,
-    month,
   )
-  const boughtCost = planCommitted(
-    items.filter((item) => item.expenseId && item.expensePeriod === month),
-    meId,
-    otherId,
-    splitPercents,
-    month,
+  const extras = data.extrasThisMonth.reduce((sum, extra) => sum + extra.amount, 0)
+  const mySavingMoves = data.savingMoves.filter(
+    (row) => row.userId === meId && row.period.slice(0, 7) === month.slice(0, 7),
   )
+  const savedIn = mySavingMoves.filter((row) => row.kind === 'aporte').reduce((sum, row) => sum + row.amount, 0)
+  const savedOut = mySavingMoves.filter((row) => row.kind === 'retiro').reduce((sum, row) => sum + row.amount, 0)
+  const pocket = monthPocket({ base, privateSpent, sharedPaid, extras, savedIn, savedOut })
+  const transferEffect = loanMonthEffect(meId, month, transferMoves.loans, transferMoves.repayments)
+  const teQuedan = homeAccountingCard(pocket, transferEffect, partnerName).remaining
+  const chosenCost = planChosenCost(items, meId, otherId, splitPercents)
+  const remaining = planTeQueda(teQuedan, chosenCost)
   const tags = planTags(items)
   const filtered = filterPlanItemsByTag(items, tagFilter)
   const openItems = openPlanItems(filtered)
@@ -246,37 +254,19 @@ export function PlansScreen() {
       {loadError ? <p className="mb-3 text-sm font-semibold text-tinta">{loadError}</p> : null}
 
       <section className="rounded-2xl border-2 border-azul-ink bg-tarjeta p-4" aria-live="polite">
-        {hasItems && remaining != null ? (
-          <>
-            <p className="font-display text-lg font-semibold text-tinta">Te queda</p>
-            <p
-              className={`font-display text-[clamp(1.75rem,9.25vw,2.25rem)] font-semibold leading-none ${
-                remaining < 0 ? 'text-rosa-texto' : 'text-tinta'
-              }`}
-            >
-              {formatMoney(remaining)}
-            </p>
-            <div className="mt-3 space-y-2 border-t border-dashed border-linea-punteada pt-3">
-              <SummaryRow label="Margen" value={margin == null ? null : formatMoney(margin)} />
-              <SummaryRow label="Elegidos" value={formatChosenDelta(chosenCost)} />
-              {boughtCost > 0 ? <SummaryRow label="Comprados" value={formatChosenDelta(boughtCost)} /> : null}
-            </div>
-          </>
-        ) : (
-          <SummaryRow
-            label="Margen"
-            value={
-              margin == null ? (
-                <Link to="/sueldo" className="inline-flex min-h-11 items-center gap-1 font-bold text-mostaza-ink">
-                  Cargá tu sueldo <AppIcon name="chevron-right" />
-                </Link>
-              ) : (
-                formatMoney(margin)
-              )
-            }
-          />
-        )}
-        {hasItems && signal && signalTone ? (
+        <p className="font-display text-lg font-semibold text-tinta">Te queda</p>
+        <p
+          className={`font-display text-[clamp(1.75rem,9.25vw,2.25rem)] font-semibold leading-none ${
+            remaining < 0 ? 'text-rosa-texto' : 'text-tinta'
+          }`}
+        >
+          {formatMoney(remaining)}
+        </p>
+        <div className="mt-3 space-y-2 border-t border-dashed border-linea-punteada pt-3">
+          <SummaryRow label="Te quedan" value={formatMoney(teQuedan)} />
+          <SummaryRow label="Elegidos" value={formatChosenDelta(chosenCost)} />
+        </div>
+        {signal && signalTone ? (
           <p className="mt-3 flex items-center gap-2 text-sm font-bold text-tinta">
             <span
               aria-hidden
