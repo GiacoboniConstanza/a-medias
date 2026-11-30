@@ -3,13 +3,17 @@ import { useLocation, useNavigate, useParams } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { EstrellaGouache } from '../components/Adornos.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { IconPicker } from '../components/IconPicker.tsx'
 import { MoneyField } from '../components/MoneyField.tsx'
-import { NotificationBell } from '../components/NotificationBell.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Toast, inputClass } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
+import { savingDetailBackTo } from '../lib/finance-nav.ts'
+import { isHubHome } from '../lib/modules.ts'
 import {
   loadSavingMoves,
   setSavingArchived,
@@ -28,6 +32,8 @@ import { savingPercent } from '../lib/savings.ts'
 export function SavingDetailScreen() {
   const { id } = useParams<{ id: string }>()
   const { profile } = useAuth()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const { data, refresh } = useFinance()
   const navigate = useNavigate()
   const location = useLocation()
@@ -75,25 +81,20 @@ export function SavingDetailScreen() {
 
   return (
     <>
-      <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 pt-2 text-tinta">
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            aria-label="Volver"
-            className="-ml-3 inline-flex min-h-11 min-w-11 items-center justify-center"
-            onClick={() => navigate('/ahorros')}
-          >
-            <AppIcon name="chevron-left" />
-          </button>
-          <NotificationBell />
-        </div>
-        <div className="mt-1 flex flex-wrap items-start justify-between gap-2">
-          <h1 className="font-display text-[34px] font-semibold">{saving.name}</h1>
-          <span className="inline-flex h-[var(--alto-chip)] items-center gap-1 rounded-full border-[1.5px] border-tinta bg-crema px-2.5 text-sm font-semibold">
-            <AppIcon name={saving.isShared ? 'user-group' : 'lock'} />
-            {saving.isShared ? `Con ${partnerLabel}` : 'Solo vos'}
-          </span>
-        </div>
+      <FinanceTopBar hub={hub} name={profile.displayName} />
+      <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 text-tinta">
+        <FinanceSecondTitle
+          backTo={savingDetailBackTo()}
+          title={saving.name}
+          truncate
+          className="pt-2.5"
+          aside={
+            <span className="inline-flex h-[var(--alto-chip)] items-center gap-1 rounded-full border-[1.5px] border-tinta bg-crema px-2.5 text-sm font-semibold">
+              <AppIcon name={saving.isShared ? 'user-group' : 'lock'} />
+              {saving.isShared ? `Con ${partnerLabel}` : 'Solo vos'}
+            </span>
+          }
+        />
         <div className="mt-3 flex items-end justify-between gap-3">
           <div>
             <p className="text-lg font-semibold">{saving.isShared ? 'Juntaron' : 'Hay'}</p>

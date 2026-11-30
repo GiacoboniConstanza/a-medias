@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { BudgetListIcon, PrivacyChip } from '../components/BudgetCard.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
 import { FabSpace } from '../components/Fab.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MoneyField } from '../components/MoneyField.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Chip, ErrorText, Toast } from '../components/ui.tsx'
@@ -15,6 +16,7 @@ import { loadBudgets, removeBudget, saveBudget, type BudgetCap } from '../lib/ap
 import { budgetSpent } from '../lib/budget.ts'
 import { partnerId } from '../lib/derive.ts'
 import { formatMoney, parseMoneyInput, sanitizeMoneyDraft } from '../lib/format.ts'
+import { financeHomeBackTo } from '../lib/finance-nav.ts'
 import { isHubHome } from '../lib/modules.ts'
 import { monthName } from '../lib/month.ts'
 
@@ -39,7 +41,7 @@ export function BudgetScreen() {
 
   const meId = profile?.id ?? ''
   const hub = isHubHome(enabled)
-  const backTo = hub ? '/finanzas' : '/'
+  const backTo = financeHomeBackTo(hub)
 
   async function reloadCaps() {
     if (!meId) return
@@ -178,11 +180,9 @@ export function BudgetScreen() {
 
   return (
     <>
-      <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 pt-2 text-tinta">
-        <Link to={backTo} aria-label="Volver" className="grid h-11 w-11 place-items-center text-tinta">
-          <AppIcon name="chevron-left" />
-        </Link>
-        <h1 className="font-display text-[34px] font-semibold text-tinta">Tus topes</h1>
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 text-tinta">
+        <FinanceSecondTitle backTo={backTo} title="Tus topes" className="pt-2.5" />
         <p className="mt-1 text-sm font-semibold text-tinta">Se repiten todos los meses hasta que los cambies.</p>
         <div className="mt-3">
           <PrivacyChip />

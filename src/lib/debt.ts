@@ -23,6 +23,19 @@ export type HouseholdDebt = {
   /** D_{partner→me}: >0 partner debe; <0 yo debo; 0 a mano. */
   signed: number
   even: boolean
+  /** Lo que le pasaste (abiertas). */
+  sent: number
+  /** Lo que te pasó (abiertas). */
+  received: number
+  /** Total de compartidos del mes. */
+  sharedTotal: number
+  /** % de la compañera. */
+  partnerPercent: number
+  /** Parte que le tocaba. */
+  partnerShare: number
+  /** Lo que pagó en compartidos. */
+  partnerPaid: number
+  monthSettled: boolean
 }
 
 function periodKey(value: string): string {
@@ -36,9 +49,29 @@ export function isOpenDebtTransfer(transfer: DebtTransfer, month: string): boole
   return periodKey(transfer.period) <= periodKey(month)
 }
 
+function emptyDebt(monthSettled: boolean): HouseholdDebt {
+  return {
+    debtorId: null,
+    creditorId: null,
+    amount: 0,
+    transfersPart: 0,
+    sharedPart: 0,
+    signed: 0,
+    even: true,
+    sent: 0,
+    received: 0,
+    sharedTotal: 0,
+    partnerPercent: 0,
+    partnerShare: 0,
+    partnerPaid: 0,
+    monthSettled,
+  }
+}
+
 /**
  * Saldo entre las dos del hogar.
  * D = transfersPart + sharedPart; >0 partner me debe; <0 yo le debo.
+ * Los subtotales (sent/received/…) no cambian D: solo lo explican.
  */
 export function householdDebt(input: {
   meId: string
@@ -48,16 +81,7 @@ export function householdDebt(input: {
   split: SplitResult
   monthSettled: boolean
 }): HouseholdDebt {
-  const empty: HouseholdDebt = {
-    debtorId: null,
-    creditorId: null,
-    amount: 0,
-    transfersPart: 0,
-    sharedPart: 0,
-    signed: 0,
-    even: true,
-  }
-  if (!input.partnerId) return empty
+  if (!input.partnerId) return emptyDebt(input.monthSettled)
 
   let meToPartner = 0
   let partnerToMe = 0
@@ -70,9 +94,15 @@ export function householdDebt(input: {
     if (transfer.fromId === input.meId) meToPartner += toCents(transfer.amount)
     else partnerToMe += toCents(transfer.amount)
   }
-  const transfersPart = normalizeMoney((meToPartner - partnerToMe) / 100)
+  const sent = normalizeMoney(meToPartner / 100)
+  const received = normalizeMoney(partnerToMe / 100)
+  const transfersPart = normalizeMoney(sent - received)
 
   const partner = input.split.rows.find((row) => row.id === input.partnerId)
+  const sharedTotal = normalizeMoney(input.split.total)
+  const partnerPercent = partner?.percent ?? 0
+  const partnerShare = partner ? normalizeMoney(partner.share) : 0
+  const partnerPaid = partner ? normalizeMoney(partner.paid) : 0
   const sharedPart = input.monthSettled
     ? 0
     : partner
@@ -93,7 +123,22 @@ export function householdDebt(input: {
       creditorId = input.partnerId
     }
   }
-  return { debtorId, creditorId, amount, transfersPart, sharedPart, signed, even }
+  return {
+    debtorId,
+    creditorId,
+    amount,
+    transfersPart,
+    sharedPart,
+    signed,
+    even,
+    sent,
+    received,
+    sharedTotal,
+    partnerPercent,
+    partnerShare,
+    partnerPaid,
+    monthSettled: input.monthSettled,
+  }
 }
 
 /** Textos: «Maru te debe $X» / «Le debés a Maru $X» / «Están a mano». */
@@ -103,4 +148,16 @@ export function debtPhrase(meId: string, partnerName: string, debt: HouseholdDeb
   const money = formatMoney(debt.amount)
   if (debt.creditorId === meId) return `${name} te debe ${money}`
   return `Le debés a ${name} ${money}`
+}
+
+/** Monto con signo tipográfico para líneas «+ / −». */
+export function formatDebtLineAmount(value: number): string {
+  return formatMoney(Math.abs(normalizeMoney(value)))
+}
+
+/** Operando de una suma: el negativo va entre paréntesis. */
+export function formatDebtSumOperand(value: number): string {
+  const amount = normalizeMoney(value)
+  if (amount < 0) return `(${formatMoney(amount)})`
+  return formatMoney(amount)
 }

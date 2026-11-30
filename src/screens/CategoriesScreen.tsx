@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
 import { IconPicker } from '../components/IconPicker.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Chip, FieldError, Toast, inputClass } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
+import { financeSettingsBackTo } from '../lib/finance-nav.ts'
+import { isHubHome } from '../lib/modules.ts'
 import {
   createCategory,
   deleteCategory,
@@ -19,6 +23,8 @@ import { iconSurface } from '../lib/icons.ts'
 
 export function CategoriesScreen() {
   const { profile } = useAuth()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const { data, refresh } = useFinance()
   const [usage, setUsage] = useState<CategoryUsageRow[]>([])
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -117,7 +123,8 @@ export function CategoriesScreen() {
 
   return (
     <>
-      <SectionHeader lead="back" backTo="/ajustes" title="Categorías" screenTitle />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceSecondTitle backTo={financeSettingsBackTo()} title="Categorías" />
       <Button type="button" variant="alt" className="mt-2" onClick={openNew}>
         <span className="inline-flex items-center gap-2">
           <AppIcon name="plus" /> Nueva

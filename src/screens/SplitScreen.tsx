@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { Button, Card, FieldError, Toast } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
 import {
   loadHouseholdSalaries,
@@ -14,6 +16,7 @@ import {
 } from '../lib/api.ts'
 import { financeSettingsBackTo } from '../lib/finance-nav.ts'
 import { formatMoney } from '../lib/format.ts'
+import { isHubHome } from '../lib/modules.ts'
 import { partnerId } from '../lib/derive.ts'
 import { effectiveSalary, salariesForMonth, salaryLabelsCaption, salaryPercents, type SalaryPoint } from '../lib/salary.ts'
 
@@ -27,6 +30,8 @@ const MODES: { id: SplitMode; title: string; hint: string }[] = [
 
 export function SplitScreen() {
   const { profile } = useAuth()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const { month } = useMonth()
   const { data, refresh } = useFinance()
   const backTo = financeSettingsBackTo()
@@ -156,11 +161,11 @@ export function SplitScreen() {
 
   return (
     <>
-      <SectionHeader
-        lead="back"
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceSecondTitle
         backTo={backTo}
         title="Reparto"
-        screenTitle
+        truncate
         aside={
           <>
             <span className="inline-flex h-7 items-center gap-1 rounded-full bg-azul-claro px-2.5 text-sm font-bold text-azul-ink">

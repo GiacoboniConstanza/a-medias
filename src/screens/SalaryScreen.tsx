@@ -3,17 +3,20 @@ import { Link } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { amountFromDigits } from '../lib/format.ts'
 import { MoneyField } from '../components/MoneyField.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Card, Chip, FieldError, Toast, inputClass } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
 import { deleteSalaryRevision, previewSalarySplit, saveSalaryRevision, type SalaryPreview } from '../lib/api.ts'
 import { formatMoney, moneyDraftFromAmount, normalizeMoney } from '../lib/format.ts'
 import { monthKey, monthTitle, shiftMonth } from '../lib/month.ts'
 import { financeSettingsBackTo } from '../lib/finance-nav.ts'
+import { isHubHome } from '../lib/modules.ts'
 import {
   effectiveSalary,
   pocketDelta,
@@ -29,6 +32,8 @@ type WhenChoice = 'this' | 'next'
 
 export function SalaryScreen() {
   const { profile } = useAuth()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const { month } = useMonth()
   const { data, refresh } = useFinance()
   const [open, setOpen] = useState(false)
@@ -172,7 +177,8 @@ export function SalaryScreen() {
 
   return (
     <>
-      <SectionHeader lead="back" backTo={financeSettingsBackTo()} title="Mi sueldo" screenTitle />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceSecondTitle backTo={financeSettingsBackTo()} title="Mi sueldo" />
       <MonthSwitcher />
 
       <Card>

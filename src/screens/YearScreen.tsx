@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { Plantita } from '../components/Adornos.tsx'
 import { FitMoney } from '../components/FitMoney.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { DonutBreakdown } from '../components/DonutBreakdown.tsx'
 import { IncomeChart } from '../components/IncomeChart.tsx'
 import { Sheet } from '../components/Sheet.tsx'
@@ -11,9 +12,11 @@ import { MovementForm } from '../components/MovementForm.tsx'
 import { ExpenseLine } from '../components/ExpenseLine.tsx'
 import { Button, Card, Toast } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
 import { loadCategoryYearExpenses, loadYearBalance, type ExpenseItem } from '../lib/api.ts'
 import { yearBackTo } from '../lib/finance-nav.ts'
 import { formatMoney } from '../lib/format.ts'
+import { isHubHome } from '../lib/modules.ts'
 import { monthRows, monthSpan } from '../lib/year-rows.ts'
 import {
   CATEGORY_COLORS,
@@ -39,6 +42,8 @@ const ARROW = 'grid h-11 w-11 shrink-0 place-items-center rounded-full bg-card t
 
 export function YearScreen() {
   const { profile } = useAuth()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [report, setReport] = useState<YearReport | null>(null)
   const [loading, setLoading] = useState(true)
@@ -77,17 +82,14 @@ export function YearScreen() {
 
   return (
     <>
-      <SectionHeader
-        lead="back"
+      <FinanceTopBar hub={hub} name={profile.displayName} />
+      <FinanceSecondTitle
         backTo={yearBackTo()}
-        icon="chart-pie"
         title="Mi año"
         aside={
-          <>
-            <span className="mr-1 inline-flex min-h-7 items-center gap-1.5 rounded-2xl bg-salvia-claro px-2.5 py-1 text-sm font-bold text-mostaza-ink">
-              <AppIcon name="lock" /> Solo vos
-            </span>
-          </>
+          <span className="inline-flex min-h-7 items-center gap-1.5 rounded-2xl bg-salvia-claro px-2.5 py-1 text-sm font-bold text-mostaza-ink">
+            <AppIcon name="lock" /> Solo vos
+          </span>
         }
       />
       <div className="mb-3 flex items-center justify-between gap-3">

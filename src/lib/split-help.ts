@@ -1,17 +1,18 @@
-import { formatMoney } from './format.ts'
+import { debtHelpTemplateLines } from './debt-breakdown.ts'
 import { helpPartnerName } from './finance-nav.ts'
 
 export type SplitHelpCard = {
   title: string
-  body: string
+  body?: string
+  /** Líneas del desglose (tarjeta del saldo). */
+  breakdown?: ReturnType<typeof debtHelpTemplateLines>
   example?: string
 }
 
-/** Texto corto de la ayuda del reparto; {nombre} = display_name de la compañera. */
+/** Texto corto de la ayuda del reparto. */
 export function splitHelpCards(partnerDisplayName: string | null | undefined): SplitHelpCard[] {
-  const nombre = helpPartnerName(partnerDisplayName)
-  const sixty = formatMoney(60_000)
-  const forty = formatMoney(40_000)
+  // partnerDisplayName queda para tarjetas futuras; la plantilla del saldo usa {otro_usuario}.
+  void helpPartnerName(partnerDisplayName)
   return [
     {
       title: 'El reparto',
@@ -19,8 +20,7 @@ export function splitHelpCards(partnerDisplayName: string | null | undefined): S
     },
     {
       title: 'El saldo entre ustedes',
-      body: 'Suma las transferencias sin saldar y lo que cada una puso de más o de menos en los compartidos del mes.',
-      example: `le pasaste ${sixty} a ${nombre}. Ella paga un compartido de ${forty}, mitad y mitad. ${nombre} te debe ${forty}.`,
+      breakdown: debtHelpTemplateLines(),
     },
     {
       title: 'Devolver y saldar',

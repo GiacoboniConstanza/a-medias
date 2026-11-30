@@ -3,10 +3,13 @@ import { Link } from 'react-router'
 import { AppIcon } from './AppIcon.tsx'
 import { Plantita } from './Adornos.tsx'
 import { ConfirmSheet } from './ConfirmSheet.tsx'
+import { DebtBreakdown } from './DebtBreakdown.tsx'
 import { MoneyField } from './MoneyField.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Button, ErrorText, Toast, Toggle } from './ui.tsx'
 import { settleMonth, undoSettlement, type FinanceData } from '../lib/api.ts'
+import { debtBreakdownLines } from '../lib/debt-breakdown.ts'
+import { householdDebt } from '../lib/debt.ts'
 import { debtCopy, monthSplit, partnerId } from '../lib/derive.ts'
 import {
   formatMoney,
@@ -26,7 +29,6 @@ import {
 } from '../lib/settle.ts'
 import type { SplitResult, SplitRow } from '../lib/split.ts'
 import type { Transfer } from '../lib/transfers.ts'
-import { householdDebt } from '../lib/debt.ts'
 
 export function SaldoSheet({
   open,
@@ -79,8 +81,16 @@ export function SaldoSheet({
   const paidParsed = parseMoneyInput(paidDraft)
   const paidCheck = checkSettlePaidAmount(paidParsed ?? 0, plan.amount)
   const forgivenCopy = paidCheck.ok ? settleForgivenCopy(paidCheck.forgiven) : null
-  const transfersAbs = normalizeMoney(Math.abs(plan.transfersPart))
   const sharedAbs = normalizeMoney(Math.abs(plan.sharedPart))
+  const breakdown =
+    partner && otherId
+      ? debtBreakdownLines({
+          meId,
+          monthLabel: monthName(month),
+          partnerName,
+          debt,
+        })
+      : null
 
   function openSettleConfirm() {
     setPaidDraft(moneyDraftFromAmount(plan.amount))
@@ -163,20 +173,9 @@ export function SaldoSheet({
                 </div>
               </>
             )}
-            {transfersAbs > 0 || sharedAbs > 0 ? (
-              <div className="mt-3 space-y-1 border-t border-dashed border-tinta/30 pt-3 text-sm font-semibold">
-                {transfersAbs > 0 ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <span>Transferencias pendientes</span>
-                    <span className="whitespace-nowrap">{formatMoney(transfersAbs)}</span>
-                  </div>
-                ) : null}
-                {sharedAbs > 0 ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <span>Compartidos del mes</span>
-                    <span className="whitespace-nowrap">{formatMoney(sharedAbs)}</span>
-                  </div>
-                ) : null}
+            {breakdown ? (
+              <div className="mt-3 border-t border-dashed border-tinta/30 pt-3">
+                <DebtBreakdown lines={breakdown} className="text-tinta" />
               </div>
             ) : null}
             {settled ? (

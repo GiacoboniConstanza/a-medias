@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { PlanItemFormFields, type PlanItemDraft } from '../components/PlanItemFormFields.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Chip, ErrorText, Toast } from '../components/ui.tsx'
@@ -21,6 +23,7 @@ import { monthPocket, myPrivateSpent, partnerId } from '../lib/derive.ts'
 import { amountFromDigits } from '../lib/format.ts'
 import { homeAccountingCard } from '../lib/home-card.ts'
 import { formatMoney, moneyDraftFromAmount, normalizeMoney } from '../lib/format.ts'
+import { financeHomeBackTo } from '../lib/finance-nav.ts'
 import { isHubHome } from '../lib/modules.ts'
 import { useMonth } from '../context/MonthProvider.tsx'
 import { sumPaidBy } from '../lib/period.ts'
@@ -73,7 +76,8 @@ export function PlansScreen() {
     const notice = (location.state as { toast?: string } | null)?.toast
     return notice ?? ''
   })
-  const backTo = isHubHome(enabled) ? '/finanzas' : '/'
+  const hub = isHubHome(enabled)
+  const backTo = financeHomeBackTo(hub)
 
   const reload = useCallback(async () => {
     if (!profile?.householdId) return
@@ -244,11 +248,9 @@ export function PlansScreen() {
 
   return (
     <>
-      <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 pt-2 text-tinta">
-        <Link to={backTo} aria-label="Volver a Resumen" className="grid h-11 w-11 place-items-center text-tinta">
-          <AppIcon name="chevron-left" />
-        </Link>
-        <h1 className="font-display text-[34px] font-semibold text-tinta">Planes</h1>
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 text-tinta">
+        <FinanceSecondTitle backTo={backTo} title="Planes" className="pt-2.5" />
       </section>
 
       {loadError ? <p className="mb-3 text-sm font-semibold text-tinta">{loadError}</p> : null}

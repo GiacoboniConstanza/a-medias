@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { Plantita } from '../components/Adornos.tsx'
 import { FitMoney } from '../components/FitMoney.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Card, Chip } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
 import { loadYearBalance } from '../lib/api.ts'
 import { formatMoney } from '../lib/format.ts'
+import { compareMonthsBackTo } from '../lib/finance-nav.ts'
+import { isHubHome } from '../lib/modules.ts'
 import { iconSurface } from '../lib/icons.ts'
 import {
   MONTH_NAMES,
@@ -33,6 +37,8 @@ type Picker = 'a' | 'b' | null
 
 export function CompareMonthsScreen() {
   const { profile } = useAuth()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const today = useMemo(() => new Date(), [])
   const [year, setYear] = useState(() => today.getFullYear())
   const defaults = defaultCompareMonths(year, today)
@@ -122,13 +128,12 @@ export function CompareMonthsScreen() {
 
   return (
     <>
-      <SectionHeader
-        lead="back"
-        backTo="/mi-anio"
-        icon="right-left"
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceSecondTitle
+        backTo={compareMonthsBackTo()}
         title="Comparar meses"
         aside={
-          <span className="mr-1 inline-flex min-h-7 items-center gap-1.5 rounded-2xl bg-salvia-claro px-2.5 py-1 text-sm font-bold text-mostaza-ink">
+          <span className="inline-flex min-h-7 items-center gap-1.5 rounded-2xl bg-salvia-claro px-2.5 py-1 text-sm font-bold text-mostaza-ink">
             <AppIcon name="lock" /> Solo vos
           </span>
         }

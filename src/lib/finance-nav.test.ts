@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   FINANCE_SETTINGS_ROWS,
+  REMINDERS_MONTH_AS_HEADING,
+  compareMonthsBackTo,
   financeGearAriaCurrent,
+  financeHomeBackTo,
   financeSettingsBackTo,
   financeTopBarLead,
   financeTopBarShowsModules,
   helpBackTo,
   helpPartnerName,
+  savingDetailBackTo,
   yearBackTo,
 } from './finance-nav.ts'
 import { splitHelpCards } from './split-help.ts'
@@ -24,6 +28,23 @@ describe('FinanceTopBar', () => {
   it('sin hub: saludo y flechita a módulos', () => {
     expect(financeTopBarLead(false)).toBe('greeting')
     expect(financeTopBarShowsModules(false)).toBe(true)
+  })
+})
+
+describe('segundo nivel', () => {
+  it('topbar + fila de título: Volver a Resumen / Ajustes / ayuda', () => {
+    expect(financeHomeBackTo(true)).toBe('/finanzas')
+    expect(financeHomeBackTo(false)).toBe('/')
+    expect(financeSettingsBackTo()).toBe('/ajustes')
+    expect(yearBackTo()).toBe('/finanzas')
+    expect(helpBackTo('/ajustes')).toBe('/ajustes')
+    expect(helpBackTo('/reparto')).toBe('/reparto')
+  })
+
+  it('Gastos fijos: un solo h1 (mes sin heading) y destinos de detalle/comparar', () => {
+    expect(REMINDERS_MONTH_AS_HEADING).toBe(false)
+    expect(savingDetailBackTo()).toBe('/ahorros')
+    expect(compareMonthsBackTo()).toBe('/mi-anio')
   })
 })
 
@@ -59,18 +80,17 @@ describe('Volver', () => {
 })
 
 describe('ayuda sin nombres fijos', () => {
-  it('usa el display_name de la compañera y formatMoney', () => {
+  it('tarjeta del saldo usa plantilla con {variables}, sin Maru/Coty', () => {
     expect(helpPartnerName('  Lucía  ')).toBe('Lucía')
     expect(helpPartnerName(null)).toBe('tu compañera')
     const cards = splitHelpCards('Lucía')
     const saldo = cards[1]
     expect(saldo?.title).toBe('El saldo entre ustedes')
-    expect(saldo?.body).toContain('transferencias sin saldar')
-    expect(saldo?.example).toContain(formatMoney(60_000))
-    expect(saldo?.example).toContain(formatMoney(40_000))
-    expect(saldo?.example).toContain('Lucía')
-    expect(saldo?.example).toContain(`Lucía te debe ${formatMoney(40_000)}`)
-    const all = cards.map((card) => JSON.stringify(card)).join(' ')
-    expect(all).not.toMatch(/\bMaru\b|\bCoty\b/)
+    const text = (saldo?.breakdown ?? []).map((line) => line.text).join('\n')
+    expect(text).toContain('{otro_usuario}')
+    expect(text).toContain('{transf_enviadas}')
+    expect(text).toContain('{saldo_final}')
+    expect(text).not.toMatch(/\bMaru\b|\bCoty\b/)
+    expect(text).not.toContain(formatMoney(60_000))
   })
 })

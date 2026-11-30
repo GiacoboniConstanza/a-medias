@@ -22,6 +22,27 @@ export function financeGearAriaCurrent(pathname: string): 'page' | undefined {
   return pathname === '/ajustes' ? 'page' : undefined
 }
 
+/** Volver al Resumen desde pantallas de segundo nivel. */
+export function financeHomeBackTo(hub: boolean): '/' | '/finanzas' {
+  return hub ? '/finanzas' : '/'
+}
+
+/** Detalle de ahorro vuelve a la lista. */
+export function savingDetailBackTo(): '/ahorros' {
+  return '/ahorros'
+}
+
+/** Comparar meses vuelve a Mi año. */
+export function compareMonthsBackTo(): '/mi-anio' {
+  return '/mi-anio'
+}
+
+/**
+ * Contrato UI Gastos fijos: el mes no es h1 (queda el de FinanceSecondTitle).
+ * MonthSwitcher usa <p> cuando heading es false.
+ */
+export const REMINDERS_MONTH_AS_HEADING = false
+
 /** Reparto y Sueldo vuelven a Ajustes. */
 export function financeSettingsBackTo(): '/ajustes' {
   return '/ajustes'

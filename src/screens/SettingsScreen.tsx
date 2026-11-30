@@ -1,17 +1,22 @@
 import { Link } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
+import { useAuth } from '../context/AuthProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
-import { FINANCE_SETTINGS_ROWS } from '../lib/finance-nav.ts'
+import { FINANCE_SETTINGS_ROWS, financeHomeBackTo } from '../lib/finance-nav.ts'
 import { isHubHome } from '../lib/modules.ts'
 
 export function SettingsScreen() {
+  const { profile } = useAuth()
   const { enabled } = useModules()
-  const backTo = isHubHome(enabled) ? '/finanzas' : '/'
+  const hub = isHubHome(enabled)
+  const backTo = financeHomeBackTo(hub)
 
   return (
     <>
-      <SectionHeader lead="back" backTo={backTo} title="Ajustes" screenTitle />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceSecondTitle backTo={backTo} title="Ajustes" />
       <div className="mt-2 overflow-hidden rounded-2xl border-2 border-azul-ink bg-tarjeta">
         {FINANCE_SETTINGS_ROWS.map((row) => (
           <Link

@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
+import { DebtBreakdown } from '../components/DebtBreakdown.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { Card } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
+import { useModules } from '../context/ModulesProvider.tsx'
 import { partnerId } from '../lib/derive.ts'
 import { helpBackTo } from '../lib/finance-nav.ts'
+import { isHubHome } from '../lib/modules.ts'
 import { splitHelpCards } from '../lib/split-help.ts'
 
 function ExampleBox({ children }: { children: ReactNode }) {
@@ -17,6 +21,8 @@ export function SplitHelpScreen() {
   const location = useLocation()
   const { profile } = useAuth()
   const { data } = useFinance()
+  const { enabled } = useModules()
+  const hub = isHubHome(enabled)
   const from = (location.state as { from?: string } | null)?.from
   const backTo = helpBackTo(from)
   const meId = profile?.id
@@ -27,7 +33,8 @@ export function SplitHelpScreen() {
 
   return (
     <>
-      <SectionHeader lead="back" backTo={backTo} title="¿Cómo funciona?" screenTitle />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceSecondTitle backTo={backTo} title="¿Cómo funciona?" />
 
       {cards.map((card, index) => (
         <Card key={card.title}>
@@ -35,7 +42,12 @@ export function SplitHelpScreen() {
             <AppIcon name={icons[index] ?? 'circle-info'} className="text-mostaza-ink" />
             {card.title}
           </h2>
-          <p className="mt-3 text-sm font-semibold leading-[1.45] text-title">{card.body}</p>
+          {card.body ? <p className="mt-3 text-sm font-semibold leading-[1.45] text-title">{card.body}</p> : null}
+          {card.breakdown ? (
+            <div className="mt-3">
+              <DebtBreakdown lines={card.breakdown} />
+            </div>
+          ) : null}
           {card.example ? (
             <ExampleBox>
               <p className="text-sm font-bold text-azul-ink">Ejemplo</p>

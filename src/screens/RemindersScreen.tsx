@@ -4,10 +4,11 @@ import { AppIcon } from '../components/AppIcon.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
 import { FilterSheet, PERIODS, type ExpenseFilters } from '../components/FilterSheet.tsx'
+import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
+import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
 import { ReminderSettingsSheet } from '../components/ReminderSettingsSheet.tsx'
 import { ScopeChips } from '../components/ScopeChips.tsx'
-import { SectionHeader } from '../components/SectionHeader.tsx'
 import { ErrorText, Toast } from '../components/ui.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
@@ -41,6 +42,7 @@ import {
 } from '../lib/fixed.ts'
 import { fixedExpensesTotal } from '../lib/fixed-total.ts'
 import { formatMoney } from '../lib/format.ts'
+import { financeHomeBackTo, REMINDERS_MONTH_AS_HEADING } from '../lib/finance-nav.ts'
 import { isHubHome } from '../lib/modules.ts'
 import { iconSurface } from '../lib/icons.ts'
 import { monthEnd, monthKey, monthName, shortDate, todayISO } from '../lib/month.ts'
@@ -333,42 +335,47 @@ export function RemindersScreen() {
   })
   const totalLabelId = 'gastos-fijos-total-label'
 
+  const hub = isHubHome(enabled)
+  const backTo = financeHomeBackTo(hub)
+
   return (
     <>
-      <SectionHeader
-        lead="back"
-        backTo={isHubHome(enabled) ? '/finanzas' : '/'}
-        icon="bell"
+      <FinanceTopBar hub={hub} name={profile.displayName} />
+      <FinanceSecondTitle
+        backTo={backTo}
         title="Gastos fijos"
         aside={
           <button
             type="button"
-            className="grid h-11 w-11 place-items-center text-title"
+            className="grid h-11 w-11 place-items-center text-tinta"
             aria-label="Mis recordatorios"
+            aria-haspopup="dialog"
             onClick={() => setSettingsOpen(true)}
           >
-            <AppIcon name="gear" />
+            <AppIcon name="clock" />
           </button>
         }
       />
-      <MonthSwitcher heading />
-      <div className="mb-3 flex items-center gap-2">
-        <ScopeChips fill value={scope} onChange={setScope} />
-        <button
-          type="button"
-          onClick={() => setSheetOpen(true)}
-          aria-haspopup="dialog"
-          aria-expanded={sheetOpen}
-          aria-label={activeCount > 0 ? `Filtros, ${activeCount} activos` : 'Filtros'}
-          className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-azul bg-card text-lg text-mostaza-ink"
-        >
-          <AppIcon name="sliders" />
-          {activeCount > 0 ? (
-            <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full border-2 border-crema bg-tinta px-1 text-sm font-bold text-crema">
-              {activeCount}
-            </span>
-          ) : null}
-        </button>
+      <MonthSwitcher heading={REMINDERS_MONTH_AS_HEADING} />
+      <div className="-mx-4 mb-3 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex w-max items-center gap-2">
+          <ScopeChips nowrap value={scope} onChange={setScope} />
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            aria-label={activeCount > 0 ? `Filtros, ${activeCount} activos` : 'Filtros'}
+            className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-azul bg-card text-lg text-mostaza-ink"
+          >
+            <AppIcon name="sliders" />
+            {activeCount > 0 ? (
+              <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full border-2 border-crema bg-tinta px-1 text-sm font-bold text-crema">
+                {activeCount}
+              </span>
+            ) : null}
+          </button>
+        </div>
       </div>
       {activeCount > 0 ? (
         <p className="mb-3 text-base font-semibold leading-6 text-muted">
