@@ -60,6 +60,14 @@ vi.mock('../lib/transfers.ts', () => ({
   loanMonthEffect: () => ({ given: 0, collected: 0, received: 0, paid: 0, net: 0 }),
 }))
 
+vi.mock('../lib/api.ts', async () => {
+  const actual = await vi.importActual<typeof import('../lib/api.ts')>('../lib/api.ts')
+  return {
+    ...actual,
+    loadMonthlySavingGoal: async () => null,
+  }
+})
+
 vi.mock('../lib/salary.ts', () => ({
   effectiveSalary: () => 100_000,
 }))

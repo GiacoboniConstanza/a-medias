@@ -479,6 +479,28 @@ export type Database = {
         },
         { amount?: number | null; effective_from?: string }
       >
+      monthly_saving_goals: Table<
+        {
+          user_id: string
+          enabled: boolean
+          mode: 'percent' | 'fixed'
+          value: number
+          updated_at: string
+        },
+        {
+          user_id: string
+          enabled?: boolean
+          mode?: 'percent' | 'fixed'
+          value?: number
+          updated_at?: string
+        },
+        {
+          enabled?: boolean
+          mode?: 'percent' | 'fixed'
+          value?: number
+          updated_at?: string
+        }
+      >
       daily_statuses: Table<
         {
           user_id: string

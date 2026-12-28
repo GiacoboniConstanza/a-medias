@@ -12,10 +12,10 @@ import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
-import type { ExpenseItem } from '../lib/api.ts'
+import { loadMonthlySavingGoal, type ExpenseItem, type MonthlySavingGoal } from '../lib/api.ts'
 import { partnerId } from '../lib/derive.ts'
 import { financeHomeBackTo } from '../lib/finance-nav.ts'
-import { formatMoney } from '../lib/format.ts'
+import { formatMoney, normalizeMoney } from '../lib/format.ts'
 import { iconSurface } from '../lib/icons.ts'
 import { isHubHome } from '../lib/modules.ts'
 import {
@@ -27,6 +27,7 @@ import {
   type MonthlyCategoryRow,
   type MonthlyReport,
 } from '../lib/monthly-report.ts'
+import { savingGoalStatus, type SavingGoalStatus } from '../lib/saving-goal.ts'
 import { effectiveSalary } from '../lib/salary.ts'
 import { loadLoanMovements, loanMonthEffect, type PeriodLoan, type PeriodRepayment } from '../lib/transfers.ts'
 import { YearReportView } from './YearScreen.tsx'
@@ -123,6 +124,7 @@ function MonthlyReportView() {
     loans: [],
     repayments: [],
   })
+  const [goal, setGoal] = useState<MonthlySavingGoal | null>(null)
   const [categoryId, setCategoryId] = useState<string | null>(null)
   const [editing, setEditing] = useState<ExpenseItem | null>(null)
   const [toast, setToast] = useState('')
@@ -136,6 +138,13 @@ function MonthlyReportView() {
       })
       .catch(() => {
         if (active) setTransferMoves({ loans: [], repayments: [] })
+      })
+    loadMonthlySavingGoal(profile.id)
+      .then((row) => {
+        if (active) setGoal(row)
+      })
+      .catch(() => {
+        if (active) setGoal(null)
       })
     return () => {
       active = false
@@ -167,6 +176,17 @@ function MonthlyReportView() {
     })
   }, [data, meId, month, transferMoves])
 
+  const goalStatus = useMemo(() => {
+    if (!data || !meId) return savingGoalStatus(null, 0, 0)
+    const base = effectiveSalary(data.salaryHistory, month)
+    const mySavingMoves = data.savingMoves.filter(
+      (row) => row.userId === meId && row.period.slice(0, 7) === month.slice(0, 7),
+    )
+    const savedIn = mySavingMoves.filter((row) => row.kind === 'aporte').reduce((sum, row) => sum + row.amount, 0)
+    const savedOut = mySavingMoves.filter((row) => row.kind === 'retiro').reduce((sum, row) => sum + row.amount, 0)
+    return savingGoalStatus(goal, base, normalizeMoney(savedIn - savedOut))
+  }, [data, meId, month, goal])
+
   if (!profile) return null
   if (loading && !data) {
     return <div className="h-40 animate-pulse rounded-2xl bg-tarjeta" aria-busy="true" />
@@ -185,7 +205,7 @@ function MonthlyReportView() {
   return (
     <>
       <MonthSwitcher heading={false} />
-      <SalaryDestinationCard report={report} />
+      <SalaryDestinationCard report={report} goalStatus={goalStatus} />
       <CategoriesCard report={report} onOpen={setCategoryId} />
 
       <Sheet
@@ -227,9 +247,16 @@ function MonthlyReportView() {
   )
 }
 
-function SalaryDestinationCard({ report }: { report: MonthlyReport }) {
+function SalaryDestinationCard({
+  report,
+  goalStatus,
+}: {
+  report: MonthlyReport
+  goalStatus: SavingGoalStatus
+}) {
   const visibleRows = report.rows.filter((row) => !row.hidden)
   const libre = report.libreBlock
+  const showGoal = goalStatus.isEnabled && goalStatus.targetAmount > 0
   return (
     <section className="mb-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-[18px] text-tinta">
       <h2 className="font-display text-lg font-semibold text-tinta">A dónde fue tu sueldo</h2>
@@ -252,26 +279,38 @@ function SalaryDestinationCard({ report }: { report: MonthlyReport }) {
       </div>
 
       <ul className="mt-4 space-y-3">
-        {visibleRows.map((row) => (
-          <li key={row.id} className="grid grid-cols-[12px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5">
-            <span
-              className={`mt-1 h-[11px] w-[11px] rounded-full border-[1.5px] border-tinta ${DOT_TONE[row.tone]}`}
-              aria-hidden
-            />
-            <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-tinta">{row.label}</p>
-              {row.note ? <p className="text-sm font-semibold text-gris">{row.note}</p> : null}
-            </div>
-            <div className="flex items-baseline gap-2 justify-self-end">
-              <span className="min-w-[34px] text-right text-sm font-semibold tabular-nums text-gris">
-                {formatReportPct(row.pct)}
-              </span>
-              <span className="min-w-[86px] text-right font-display text-base font-semibold tabular-nums text-tinta">
-                {formatBreakdownAmount(row)}
-              </span>
-            </div>
-          </li>
-        ))}
+        {visibleRows.map((row) => {
+          const goalNote =
+            row.id === 'ahorro' && showGoal
+              ? `${goalStatus.percent}% de tu meta (${formatMoney(goalStatus.targetAmount)})`
+              : null
+          const note = goalNote ?? row.note
+          return (
+            <li key={row.id} className="grid grid-cols-[12px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5">
+              <span
+                className={`mt-1 h-[11px] w-[11px] rounded-full border-[1.5px] border-tinta ${DOT_TONE[row.tone]}`}
+                aria-hidden
+              />
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-tinta">{row.label}</p>
+                {note ? <p className="text-sm font-semibold text-gris">{note}</p> : null}
+                {row.id === 'ahorro' && showGoal ? (
+                  <div className="mt-1.5 h-2 max-w-[180px] overflow-hidden rounded-full border-[1.5px] border-tinta bg-azul-claro">
+                    <div className="h-full bg-salvia" style={{ width: `${goalStatus.barPercent}%` }} />
+                  </div>
+                ) : null}
+              </div>
+              <div className="flex items-baseline gap-2 justify-self-end">
+                <span className="min-w-[34px] text-right text-sm font-semibold tabular-nums text-gris">
+                  {formatReportPct(row.pct)}
+                </span>
+                <span className="min-w-[86px] text-right font-display text-base font-semibold tabular-nums text-tinta">
+                  {formatBreakdownAmount(row)}
+                </span>
+              </div>
+            </li>
+          )
+        })}
       </ul>
 
       <div className="my-4 border-t-[1.5px] border-dashed border-[rgba(27,36,46,0.3)]" />
