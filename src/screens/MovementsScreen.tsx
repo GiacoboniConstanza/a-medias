@@ -7,6 +7,7 @@ import { MovementForm } from '../components/MovementForm.tsx'
 import { FilterSheet, type ExpenseFilters, type WhoFilter } from '../components/FilterSheet.tsx'
 import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
+import { Sheet } from '../components/Sheet.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
 import { Button, Chip, Toast } from '../components/ui.tsx'
 import type { AppChromeContext } from '../components/AppShell.tsx'
@@ -15,15 +16,15 @@ import { useFinance } from '../context/FinanceProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
 import { useMonth } from '../context/MonthProvider.tsx'
 import { isHubHome } from '../lib/modules.ts'
-import { buildSharedCsv, downloadText } from '../lib/csv.ts'
-import { monthDebt, monthSplit, partnerId } from '../lib/derive.ts'
+import { buildMovementsCsv, downloadText } from '../lib/csv.ts'
+import { partnerId } from '../lib/derive.ts'
 import { expenseDisplaySigned, expenseFlowSigned } from '../lib/movement-amount.ts'
 import { mySharedCut } from '../lib/split.ts'
 import { expenseSpan, type DatePreset, type ExpenseSpan } from '../lib/expense-range.ts'
 import { matchesCategories, matchesScope, matchesSpan, type ScopeFilter } from '../lib/finance-filters.ts'
 import { formatMoney, normalizeMoney } from '../lib/format.ts'
 import { iconSurface } from '../lib/icons.ts'
-import { deleteMovements, type ExpenseItem, type ExtraItem, type SavingMove } from '../lib/api.ts'
+import { deleteMovements, loadAllFinanceExportData, type ExpenseItem, type ExtraItem, type SavingMove } from '../lib/api.ts'
 import { loadTransfers, type Transfer } from '../lib/transfers.ts'
 import { movementExpenseSubtitle, movementExpenseTitle, movementSavingSubtitle, movementSavingTitle } from '../lib/movement-row.ts'
 import {
@@ -33,7 +34,7 @@ import {
   type SelectableContext,
   type SelectableInputRow,
 } from '../lib/movement-select.ts'
-import { catamarcaToday, monthEnd, monthName, monthTitle, shortDate } from '../lib/month.ts'
+import { catamarcaToday, monthEnd, monthName, monthTitle } from '../lib/month.ts'
 
 type MovementKind = 'todos' | 'gastos' | 'ingresos' | 'transferencias' | 'ahorros'
 
@@ -105,6 +106,9 @@ export function MovementsScreen() {
   const navigate = useNavigate()
   const importState = (location.state as { import?: { inserted: number; skipped: number } } | null)?.import
   const [importToast, setImportToast] = useState('')
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportingAll, setExportingAll] = useState(false)
+  const [exportError, setExportError] = useState('')
   const tipo = (params.get('tipo') as MovementKind | null) ?? 'todos'
   const scopeParam = params.get('scope')
   const [filters, setFilters] = useState<ExpenseFilters>(() => ({
@@ -295,31 +299,73 @@ export function MovementsScreen() {
     setParams(nextParams, { replace: true })
   }
 
-  function exportCsv() {
+  function exportMonthCsv() {
     const finance = data
-    if (!finance) return
-    const split = monthSplit(finance)
-    const other = partnerId(finance, profile!.id)
-    const debt = monthDebt({
-      meId: profile!.id,
-      partnerId: other,
-      month,
-      data: finance,
-      transfers,
+    const me = profile
+    if (!finance || !me) return
+    const period = month.slice(0, 10)
+    const csv = buildMovementsCsv({
+      meId: me.id,
+      names: finance.names,
+      salaryPeriods: [period],
+      salaryHistory: finance.salaryHistory,
+      extras: finance.extrasThisMonth,
+      expenses: finance.monthExpenses,
+      categories: finance.categories,
+      transfers: transfers.filter((row) => row.period.slice(0, 10) === period),
+      savings: finance.savings,
+      savingMoves: finance.savingMoves.filter(
+        (row) => row.userId === me.id && row.period.slice(0, 7) === month.slice(0, 7),
+      ),
+      settlements: finance.settlement
+        ? [
+            {
+              ...finance.settlement,
+              month: period,
+            },
+          ]
+        : [],
+      splitByPeriod: { [period]: finance.splitPercents },
     })
-    const csv = buildSharedCsv(
-      rows
-        .filter((row) => row.kind === 'gasto' && row.expense)
-        .map((row) => ({
-          date: shortDate(row.spentOn),
-          title: row.title,
-          payer: finance.names[row.expense!.payerId] ?? '',
-          amount: row.amount,
-        })),
-      split,
-      debt,
-    )
     downloadText(`a-medias-movimientos-${month.slice(0, 7)}.csv`, csv)
+    setExportOpen(false)
+    setExportError('')
+  }
+
+  async function exportAllCsv() {
+    const me = profile
+    if (!me?.householdId) return
+    setExportingAll(true)
+    setExportError('')
+    try {
+      const history = await loadAllFinanceExportData(me.householdId, me.id)
+      const salaryPeriods = [
+        ...new Set([
+          ...history.salaryHistory.map((row) => row.effectiveFrom.slice(0, 10)),
+          ...Object.keys(history.splitByPeriod),
+        ]),
+      ].sort()
+      const csv = buildMovementsCsv({
+        meId: me.id,
+        names: history.names,
+        salaryPeriods,
+        salaryHistory: history.salaryHistory,
+        extras: history.extras,
+        expenses: history.expenses,
+        categories: history.categories,
+        transfers: history.transfers,
+        savings: history.savings,
+        savingMoves: history.savingMoves,
+        settlements: history.settlements,
+        splitByPeriod: history.splitByPeriod,
+      })
+      downloadText('a-medias-movimientos-completo.csv', csv)
+      setExportOpen(false)
+    } catch (caught) {
+      setExportError(caught instanceof Error ? caught.message : 'No pude armar el historial. Probá de nuevo.')
+    } finally {
+      setExportingAll(false)
+    }
   }
 
   function clearFilters() {
@@ -854,7 +900,10 @@ export function MovementsScreen() {
           </Link>
           <button
             type="button"
-            onClick={exportCsv}
+            onClick={() => {
+              setExportError('')
+              setExportOpen(true)
+            }}
             className="flex min-h-12 w-full items-center justify-between border-t border-dashed border-linea-punteada font-bold text-mostaza-ink"
           >
             <span className="inline-flex items-center gap-2">
@@ -864,6 +913,43 @@ export function MovementsScreen() {
           </button>
         </div>
       )}
+
+      <Sheet
+        open={exportOpen}
+        title="Exportar a planilla"
+        onClose={() => {
+          if (exportingAll) return
+          setExportOpen(false)
+          setExportError('')
+        }}
+      >
+        <p className="mb-3 text-sm font-semibold text-gris">
+          Elegí si querés solo el mes o todo el historial para tu asesor.
+        </p>
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center justify-between rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left font-semibold text-tinta"
+          onClick={exportMonthCsv}
+          disabled={exportingAll || !data}
+        >
+          <span>Este mes ({monthName(month)})</span>
+          <AppIcon name="download" className="text-mostaza-ink" />
+        </button>
+        <button
+          type="button"
+          className="mt-3 flex min-h-11 w-full items-center justify-between rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left font-semibold text-tinta disabled:opacity-60"
+          onClick={() => void exportAllCsv()}
+          disabled={exportingAll}
+        >
+          <span>{exportingAll ? 'Armando el historial…' : 'Todo el historial'}</span>
+          {exportingAll ? null : <AppIcon name="download" className="text-mostaza-ink" />}
+        </button>
+        {exportError ? (
+          <p className="mt-3 text-sm font-bold text-tinta" role="alert">
+            {exportError}
+          </p>
+        ) : null}
+      </Sheet>
 
       <FabSpace avisos={Boolean(toastText)} />
       <Fab to="/cargar" label="Cargar" state={{ from: location.pathname }} />

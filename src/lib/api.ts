@@ -2854,3 +2854,156 @@ export async function loadPlanPartnerStatus(): Promise<PartnerPlanStatus | null>
   if (data === 'alcanza' || data === 'no_alcanza' || data === 'falta_sueldo') return data
   return null
 }
+
+/** Datos de solo lectura para exportar el historial completo de Finanzas a CSV. */
+export type FinanceExportData = {
+  names: Record<string, string>
+  salaryHistory: SalaryPoint[]
+  extras: ExtraItem[]
+  expenses: ExpenseItem[]
+  categories: Category[]
+  transfers: {
+    id: string
+    fromId: string
+    toId: string
+    amount: number
+    transferredOn: string
+    period: string
+    notes: string | null
+    createdBy: string
+    mpOperationId: string | null
+    settlementId: string | null
+    closedAt: string | null
+    closedSettlementId: string | null
+  }[]
+  savings: SavingItem[]
+  savingMoves: SavingMove[]
+  settlements: (SettlementItem & { month: string })[]
+  splitByPeriod: Record<string, Record<string, number>>
+}
+
+/** Historial completo visible por RLS para armar el CSV de movimientos. */
+export async function loadAllFinanceExportData(householdId: string, meId: string): Promise<FinanceExportData> {
+  const [profiles, salaries, extras, categories, expenses, transfers, settlements, savings, savingMoves] =
+    await Promise.all([
+      supabase.from('profiles').select('id, display_name').eq('household_id', householdId),
+      supabase
+        .from('base_salaries')
+        .select('id, amount, effective_from, created_at, label')
+        .eq('user_id', meId)
+        .order('effective_from', { ascending: false }),
+      supabase
+        .from('income_extras')
+        .select('id, amount, label, received_on, notes, mp_operation_id')
+        .eq('user_id', meId)
+        .order('received_on', { ascending: true }),
+      supabase.from('categories').select('id, name, icon').eq('household_id', householdId).order('name', { ascending: true }),
+      supabase
+        .from('expenses')
+        .select(EXPENSE_COLUMNS)
+        .order('spent_on', { ascending: true })
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('transfers')
+        .select(
+          'id, from_id, to_id, amount, transferred_on, period, notes, created_by, mp_operation_id, settlement_id, closed_at, closed_settlement_id',
+        )
+        .order('transferred_on', { ascending: true }),
+      supabase
+        .from('settlements')
+        .select('id, month, amount, expected_amount, settled_at, debtor_id, creditor_id')
+        .eq('household_id', householdId)
+        .order('month', { ascending: true }),
+      loadSavings(householdId),
+      loadSavingMovesForHousehold(householdId),
+    ])
+
+  fail(profiles.error)
+  fail(salaries.error)
+  fail(extras.error)
+  fail(categories.error)
+  fail(expenses.error)
+  fail(transfers.error)
+  fail(settlements.error)
+
+  const names: Record<string, string> = {}
+  for (const profile of profiles.data ?? []) names[profile.id] = profile.display_name
+
+  const salaryHistory: SalaryPoint[] = (salaries.data ?? []).map((row) => ({
+    id: row.id,
+    amount: money(row.amount),
+    effectiveFrom: row.effective_from.slice(0, 10),
+    createdAt: row.created_at,
+    label: row.label ?? null,
+  }))
+
+  const extrasAll: ExtraItem[] = (extras.data ?? []).map((extra) => ({
+    id: extra.id,
+    label: extra.label,
+    amount: money(extra.amount),
+    receivedOn: extra.received_on,
+    notes: extra.notes,
+    mpOperationId: extra.mp_operation_id ?? null,
+  }))
+
+  const expenseItems = withoutBagExpenses((expenses.data ?? []).map(mapExpense))
+  const transferItems = (transfers.data ?? []).map((row) => ({
+    id: row.id,
+    fromId: row.from_id,
+    toId: row.to_id,
+    amount: money(row.amount),
+    transferredOn: row.transferred_on,
+    period: String(row.period).slice(0, 10),
+    notes: row.notes,
+    createdBy: row.created_by,
+    mpOperationId: row.mp_operation_id ?? null,
+    settlementId: row.settlement_id ?? null,
+    closedAt: row.closed_at ?? null,
+    closedSettlementId: row.closed_settlement_id ?? null,
+  }))
+  const settlementItems = (settlements.data ?? []).map((row) => ({
+    id: row.id,
+    month: String(row.month).slice(0, 10),
+    amount: money(row.amount),
+    expectedAmount: row.expected_amount == null ? null : money(row.expected_amount),
+    settledAt: row.settled_at,
+    debtorId: row.debtor_id,
+    creditorId: row.creditor_id,
+  }))
+
+  const periods = new Set<string>()
+  for (const point of salaryHistory) periods.add(point.effectiveFrom.slice(0, 10))
+  for (const extra of extrasAll) periods.add(periodFromDate(extra.receivedOn))
+  for (const expense of expenseItems) periods.add(expense.period.slice(0, 10))
+  for (const transfer of transferItems) periods.add(transfer.period.slice(0, 10))
+  for (const move of savingMoves) periods.add(move.period.slice(0, 10))
+  for (const settlement of settlementItems) periods.add(settlement.month.slice(0, 10))
+
+  const splitByPeriod: Record<string, Record<string, number>> = {}
+  await Promise.all(
+    [...periods].map(async (period) => {
+      const { data, error } = await supabase.rpc('household_split_percents', { target_month: period })
+      fail(error)
+      const percents: Record<string, number> = {}
+      for (const row of data ?? []) percents[row.user_id] = row.percent
+      splitByPeriod[period] = percents
+    }),
+  )
+
+  return {
+    names,
+    salaryHistory,
+    extras: extrasAll,
+    expenses: expenseItems,
+    categories: (categories.data ?? []).map((category) => ({
+      id: category.id,
+      name: category.name,
+      icon: category.icon || DEFAULT_ICON,
+    })),
+    transfers: transferItems,
+    savings,
+    savingMoves: savingMoves.filter((move) => move.userId === meId),
+    settlements: settlementItems,
+    splitByPeriod,
+  }
+}
