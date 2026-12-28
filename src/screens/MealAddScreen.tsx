@@ -175,8 +175,24 @@ export function MealAddScreen() {
     if (!query.trim()) return list
     return list.filter((item) => item.foodSource !== 'recipe')
   }, [recent, query])
+  const filteredSaved = useMemo(() => {
+    if (!query.trim()) return []
+    const recentKeys = new Set(
+      filteredRecent.map((item) => item.name.trim().toLocaleLowerCase('es')),
+    )
+    return saved.filter(
+      (item) =>
+        matchesSearch(item.name, query) && !recentKeys.has(item.name.trim().toLocaleLowerCase('es')),
+    )
+  }, [saved, query, filteredRecent])
   const searching = query.trim().length > 0
   const recipeResults = searching ? recipeHits : []
+  const localEmpty =
+    searching &&
+    recipeResults.length === 0 &&
+    filteredRecent.length === 0 &&
+    filteredSaved.length === 0 &&
+    common.length === 0
 
   if (!profile) return null
   if (ready && !enabled.includes('comidas')) return <Navigate to="/" replace />
@@ -583,97 +599,165 @@ export function MealAddScreen() {
           </>
         ) : (
           <div className="space-y-4">
-            <section>
-              <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold">
-                <AppIcon name="book-open" /> Recetas
-              </h2>
-              {recipeResults.length === 0 ? (
-                <p className="text-sm font-semibold text-muted">No hay recetas con «{query.trim()}».</p>
-              ) : (
-                <FoodList
-                  inactive={inactive}
-                  items={recipeResults.map((recipe) => {
-                    const per = macrosPerServing(recipe.ingredients, recipe.servings)
-                    const last = recent.find(
-                      (item) => item.foodSource === 'recipe' && item.foodRef === recipe.id,
-                    )
-                    const qty = last?.portionQty && last.portionQty > 0 ? last.portionQty : 1
-                    return {
-                      key: recipe.id,
-                      name: recipe.name,
-                      detail: foodRowSubtitle({
-                        qty,
-                        proteinG: last ? last.proteinG : per.proteinG,
-                        foodSource: 'recipe',
-                      }),
-                      onOpen: () => openRecipe(recipe, qty),
-                      onQuick: last ? () => void quickAdd(last) : undefined,
-                      chevron: !last,
-                    }
-                  })}
-                />
-              )}
-            </section>
-
-            {filteredRecent.length > 0 ? (
-              <section>
-                <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold">
-                  <AppIcon name="clock-rotate-left" /> Ya lo comiste
-                </h2>
-                <FoodList
-                  inactive={inactive}
-                  items={filteredRecent.map((item) => ({
-                    key: item.id,
-                    name: item.name,
-                    detail: foodRowSubtitle({
-                      label: item.portionLabel,
-                      qty: item.portionQty,
-                      grams: item.portionGrams,
-                      proteinG: item.proteinG,
-                      foodSource: item.foodSource,
-                    }),
-                    onOpen: () => openFromRecent(item),
-                    onQuick: () => void quickAdd(item),
-                  }))}
-                />
-              </section>
-            ) : null}
-
-            <section>
-              <h2 className="mb-1 text-sm font-bold">De todos los días</h2>
-              {common.length === 0 ? (
-                <p className="mb-2 text-sm font-semibold text-muted">No hay nada con «{query.trim()}».</p>
-              ) : null}
-              <FoodList
-                inactive={inactive}
-                items={common.map((item) => {
-                  const portion = item.portions.find((entry) => entry.suggested) ?? item.portions[0]
-                  const macros = portion
-                    ? scalePer100(
-                        {
-                          protein: item.proteinPer100,
-                          carbs: item.carbsPer100,
-                          fat: item.fatPer100,
-                          kcal: item.kcalPer100,
-                        },
-                        portion.grams,
-                      )
-                    : null
-                  return {
-                    key: item.id,
-                    name: item.name.replace(/ \(ejemplo\)$/i, ''),
-                    detail: portion
-                      ? `1 ${portion.label.toLowerCase()}${portion.grams ? ` (${portion.grams} g)` : ''} · ${
-                          macros?.proteinG != null ? `${macros.proteinG} g de proteína` : 'sin proteína'
-                        }`
-                      : 'Sin porción',
-                    onOpen: () => openFromCommon(item),
-                    chevron: true,
+            {localEmpty ? (
+              <div className="py-4 text-center">
+                <p className="font-display text-lg font-semibold">No encontramos «{query.trim()}».</p>
+                <p className="mt-1 text-sm font-semibold text-muted">
+                  No está en recetas, en lo que ya comiste ni en la lista de todos los días. Elegí cómo seguir:
+                </p>
+                <Button
+                  className="mt-3"
+                  variant="alt"
+                  onClick={() =>
+                    navigate(MEAL_ROUTES.recetaNueva, {
+                      state: { presetName: query.trim(), fromAdd: true, eatenOn, mealType },
+                    })
                   }
-                })}
-              />
-              <p className="mt-2 text-sm font-semibold text-muted">{ARGENFOODS_ATTR}</p>
-            </section>
+                >
+                  <span className="inline-flex items-center justify-center gap-2">
+                    <AppIcon name="book-open" /> Armar una receta nueva
+                  </span>
+                </Button>
+                <Button className="mt-2" variant="alt" onClick={() => setManualOpen(true)}>
+                  Cargarlo a mano
+                </Button>
+                <p className="mt-1 text-sm font-semibold text-muted">
+                  Si prendés «Guardar en mis alimentos», queda para la próxima.
+                </p>
+                {online && offStatus !== 'loading' && offStatus !== 'done' ? (
+                  <Button className="mt-2" onClick={() => void searchOff()} disabled={inactive}>
+                    <span className="inline-flex items-center justify-center gap-2">
+                      <AppIcon name="box-open" /> Buscar «{query.trim()}» en productos envasados
+                    </span>
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <section>
+                  <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold">
+                    <AppIcon name="book-open" /> Recetas
+                  </h2>
+                  {recipeResults.length === 0 ? (
+                    <p className="text-sm font-semibold text-muted">No hay recetas con «{query.trim()}».</p>
+                  ) : (
+                    <FoodList
+                      inactive={inactive}
+                      items={recipeResults.map((recipe) => {
+                        const per = macrosPerServing(recipe.ingredients, recipe.servings)
+                        const last = recent.find(
+                          (item) => item.foodSource === 'recipe' && item.foodRef === recipe.id,
+                        )
+                        const qty = last?.portionQty && last.portionQty > 0 ? last.portionQty : 1
+                        return {
+                          key: recipe.id,
+                          name: recipe.name,
+                          detail: foodRowSubtitle({
+                            qty,
+                            proteinG: last ? last.proteinG : per.proteinG,
+                            foodSource: 'recipe',
+                          }),
+                          onOpen: () => openRecipe(recipe, qty),
+                          onQuick: last ? () => void quickAdd(last) : undefined,
+                          chevron: !last,
+                        }
+                      })}
+                    />
+                  )}
+                </section>
+
+                {filteredRecent.length > 0 || filteredSaved.length > 0 ? (
+                  <section>
+                    <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold">
+                      <AppIcon name="clock-rotate-left" /> Ya lo comiste
+                    </h2>
+                    <FoodList
+                      inactive={inactive}
+                      items={[
+                        ...filteredRecent.map((item) => ({
+                          key: item.id,
+                          name: item.name,
+                          detail: foodRowSubtitle({
+                            label: item.portionLabel,
+                            qty: item.portionQty,
+                            grams: item.portionGrams,
+                            proteinG: item.proteinG,
+                            foodSource: item.foodSource,
+                          }),
+                          onOpen: () => openFromRecent(item),
+                          onQuick: () => void quickAdd(item),
+                        })),
+                        ...filteredSaved.map((item) => ({
+                          key: `saved-${item.id}`,
+                          name: item.name,
+                          detail: foodRowSubtitle({
+                            label: item.portionLabel,
+                            qty: item.portionQty,
+                            grams: item.portionGrams,
+                            proteinG: item.proteinG,
+                            foodSource: item.foodSource,
+                            manualLegacy:
+                              isManualLegacy(item) || item.foodSource === 'manual' || !item.portionLabel,
+                          }),
+                          onOpen: () => openFromSaved(item),
+                        })),
+                      ]}
+                    />
+                  </section>
+                ) : null}
+
+                <section>
+                  <h2 className="mb-1 text-sm font-bold">De todos los días</h2>
+                  {common.length === 0 ? (
+                    <p className="mb-2 text-sm font-semibold text-muted">No hay nada con «{query.trim()}».</p>
+                  ) : null}
+                  <FoodList
+                    inactive={inactive}
+                    items={common.map((item) => {
+                      const portion = item.portions.find((entry) => entry.suggested) ?? item.portions[0]
+                      const macros = portion
+                        ? scalePer100(
+                            {
+                              protein: item.proteinPer100,
+                              carbs: item.carbsPer100,
+                              fat: item.fatPer100,
+                              kcal: item.kcalPer100,
+                            },
+                            portion.grams,
+                          )
+                        : null
+                      return {
+                        key: item.id,
+                        name: item.name.replace(/ \(ejemplo\)$/i, ''),
+                        detail: portion
+                          ? `1 ${portion.label.toLowerCase()}${portion.grams ? ` (${portion.grams} g)` : ''} · ${
+                              macros?.proteinG != null ? `${macros.proteinG} g de proteína` : 'sin proteína'
+                            }`
+                          : 'Sin porción',
+                        onOpen: () => openFromCommon(item),
+                        chevron: true,
+                      }
+                    })}
+                  />
+                  <p className="mt-2 text-sm font-semibold text-muted">{ARGENFOODS_ATTR}</p>
+                </section>
+
+                <button
+                  type="button"
+                  className="flex min-h-[52px] w-full items-center justify-between gap-2 rounded-2xl border-[1.5px] border-azul-ink bg-card px-3 font-semibold"
+                  onClick={() =>
+                    navigate(MEAL_ROUTES.recetaNueva, {
+                      state: { presetName: query.trim(), fromAdd: true, eatenOn, mealType },
+                    })
+                  }
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <AppIcon name="book-open" /> Armar una receta nueva
+                  </span>
+                  <AppIcon name="chevron-right" />
+                </button>
+              </>
+            )}
 
             {offStatus === 'loading' ? (
               <section>
@@ -701,6 +785,12 @@ export function MealAddScreen() {
                 <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold">
                   <AppIcon name="box-open" /> Productos envasados
                 </h2>
+                {offProducts.length === 0 ? (
+                  <p className="mb-2 text-sm font-semibold text-muted">
+                    Tampoco en productos envasados. Probá con menos palabras, por ejemplo «
+                    {query.trim().split(/\s+/)[0]}».
+                  </p>
+                ) : null}
                 <FoodList
                   inactive={inactive}
                   items={offProducts.map((product) => {
@@ -719,22 +809,9 @@ export function MealAddScreen() {
               </section>
             ) : null}
 
-            {offStatus === 'done' &&
-            filteredRecent.length === 0 &&
-            common.length === 0 &&
-            offProducts.length === 0 &&
-            recipeResults.length === 0 ? (
-              <div className="py-6 text-center">
-                <p className="font-display text-lg font-semibold">No encontramos «{query.trim()}».</p>
-                <p className="mt-1 text-sm font-semibold text-muted">
-                  No está en la lista de todos los días ni en productos envasados. Probá con menos palabras, por ejemplo «
-                  {query.trim().split(/\s+/)[0]}».
-                </p>
-                <Button className="mt-3" variant="alt" onClick={() => setManualOpen(true)}>
-                  Cargarlo a mano
-                </Button>
+            {localEmpty && offStatus === 'done' && offProducts.length === 0 ? (
+              <div className="flex flex-col gap-2 pb-2">
                 <Button
-                  className="mt-2"
                   variant="alt"
                   onClick={() =>
                     navigate(MEAL_ROUTES.recetaNueva, {
@@ -746,28 +823,16 @@ export function MealAddScreen() {
                     <AppIcon name="book-open" /> Armar una receta nueva
                   </span>
                 </Button>
+                <Button variant="alt" onClick={() => setManualOpen(true)}>
+                  Cargarlo a mano
+                </Button>
               </div>
-            ) : (
-              <button
-                type="button"
-                className="flex min-h-[52px] w-full items-center justify-between gap-2 rounded-2xl border-[1.5px] border-azul-ink bg-card px-3 font-semibold"
-                onClick={() =>
-                  navigate(MEAL_ROUTES.recetaNueva, {
-                    state: { presetName: query.trim(), fromAdd: true, eatenOn, mealType },
-                  })
-                }
-              >
-                <span className="inline-flex items-center gap-2">
-                  <AppIcon name="book-open" /> Armar una receta nueva
-                </span>
-                <AppIcon name="chevron-right" />
-              </button>
-            )}
+            ) : null}
           </div>
         )}
       </div>
 
-      {searching && online && offStatus !== 'loading' && offStatus !== 'done' ? (
+      {searching && !localEmpty && online && offStatus !== 'loading' && offStatus !== 'done' ? (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-crema px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
           <Button onClick={() => void searchOff()} disabled={inactive}>
             <span className="inline-flex items-center justify-center gap-2">

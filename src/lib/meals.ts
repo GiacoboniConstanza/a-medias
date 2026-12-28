@@ -403,19 +403,12 @@ export function recentFromMeals<T extends RecentFood>(meals: readonly T[], limit
   return out
 }
 
-export function normalizeSearch(value: string): string {
-  return value
-    .trim()
-    .toLocaleLowerCase('es')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-}
-
-export function matchesSearch(name: string, query: string): boolean {
-  const q = normalizeSearch(query)
-  if (!q) return true
-  return normalizeSearch(name).includes(q)
-}
+export {
+  expandSearchTerms,
+  filterByFoodSearch,
+  matchesSearch,
+  normalizeSearch,
+} from './food-search.ts'
 
 export function topContributors(
   meals: readonly { name: string; proteinG: number | null; carbsG: number | null; fatG: number | null }[],

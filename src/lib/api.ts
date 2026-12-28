@@ -5,11 +5,11 @@ import {
   asNumber,
   isFoodSource,
   isMealType,
-  normalizeSearch,
   type FoodPortion,
   type FoodSource,
   type MealType,
 } from './meals.ts'
+import { expandSearchTerms, matchesSearch, normalizeSearch } from './food-search.ts'
 import { monthEnd, monthKey } from './month.ts'
 import { periodFromDate } from './period.ts'
 import { effectiveSalary, reconcileSplitNotice, visibleSplitNotice, type SalaryPoint } from './salary.ts'
@@ -1846,24 +1846,33 @@ export async function loadSavedFoods(): Promise<SavedFoodRow[]> {
 }
 
 export async function searchCommonFoods(query: string, limit = 30): Promise<CommonFoodRow[]> {
-  const needle = normalizeSearch(query)
-  if (!needle) return []
+  const terms = expandSearchTerms(query)
+  if (terms.length === 0) return []
+  const orFilter = terms
+    .flatMap((term) => {
+      const escaped = term.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+      return [`search_name.ilike.%${escaped}%`]
+    })
+    .join(',')
   const { data, error } = await supabase
     .from('common_foods')
     .select('id, name, protein_per_100g, carbs_per_100g, fat_per_100g, kcal_per_100g, portions, source')
-    .or(`search_name.ilike.%${needle}%,name.ilike.%${query.trim()}%`)
-    .limit(limit)
+    .or(orFilter)
+    .limit(Math.max(limit * 3, 60))
   fail(error)
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    name: row.name,
-    proteinPer100: asNumber(row.protein_per_100g),
-    carbsPer100: asNumber(row.carbs_per_100g),
-    fatPer100: asNumber(row.fat_per_100g),
-    kcalPer100: asNumber(row.kcal_per_100g),
-    portions: parsePortions(row.portions),
-    source: row.source,
-  }))
+  return (data ?? [])
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      proteinPer100: asNumber(row.protein_per_100g),
+      carbsPer100: asNumber(row.carbs_per_100g),
+      fatPer100: asNumber(row.fat_per_100g),
+      kcalPer100: asNumber(row.kcal_per_100g),
+      portions: parsePortions(row.portions),
+      source: row.source,
+    }))
+    .filter((row) => matchesSearch(row.name, query))
+    .slice(0, limit)
 }
 
 export type MealWriteInput = {
@@ -2159,16 +2168,11 @@ export async function loadRecipes(): Promise<RecipeRow[]> {
 }
 
 export async function searchRecipes(query: string, limit = 20): Promise<RecipeRow[]> {
-  const needle = query.trim()
-  if (!needle) return []
-  const { data, error } = await supabase
-    .from('recipes')
-    .select(RECIPE_SELECT)
-    .ilike('name', `%${needle}%`)
-    .order('name')
-    .limit(limit)
+  if (!normalizeSearch(query)) return []
+  const { data, error } = await supabase.from('recipes').select(RECIPE_SELECT).order('name')
   fail(error)
-  return attachIngredients(data ?? [])
+  const matched = (data ?? []).filter((row) => matchesSearch(row.name, query)).slice(0, limit)
+  return attachIngredients(matched)
 }
 
 export async function recipeExists(id: string): Promise<boolean> {
