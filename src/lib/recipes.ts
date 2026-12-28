@@ -58,7 +58,7 @@ export function incompleteIngredientCount(ingredients: readonly RecipeIngredient
   return ingredients.filter((item) => !ingredientIsComplete(item)).length
 }
 
-/** Suma proteína de lo que la tiene; barra/kcal solo de ingredientes completos (RC10). */
+/** Suma cada macro conocido por separado; kcal del ítem o 4-4-9 si está completo (RC10). */
 export function recipeTotals(ingredients: readonly RecipeIngredientInput[]): MacroInput & {
   incompleteCount: number
 } {
@@ -69,17 +69,14 @@ export function recipeTotals(ingredients: readonly RecipeIngredientInput[]): Mac
   let incompleteCount = 0
   for (const item of ingredients) {
     if (item.proteinG != null) proteinG = (proteinG ?? 0) + item.proteinG
-    if (ingredientIsComplete(item)) {
-      carbsG = (carbsG ?? 0) + (item.carbsG as number)
-      fatG = (fatG ?? 0) + (item.fatG as number)
-      const itemKcal =
-        item.kcal != null
-          ? item.kcal
-          : kcalFromGrams(item.proteinG as number, item.carbsG as number, item.fatG as number)
-      kcal = (kcal ?? 0) + itemKcal
-    } else {
-      incompleteCount += 1
+    if (item.carbsG != null) carbsG = (carbsG ?? 0) + item.carbsG
+    if (item.fatG != null) fatG = (fatG ?? 0) + item.fatG
+    if (item.kcal != null) {
+      kcal = (kcal ?? 0) + item.kcal
+    } else if (item.proteinG != null && item.carbsG != null && item.fatG != null) {
+      kcal = (kcal ?? 0) + kcalFromGrams(item.proteinG, item.carbsG, item.fatG)
     }
+    if (!ingredientIsComplete(item)) incompleteCount += 1
   }
   if (proteinG != null && carbsG != null && fatG != null) {
     kcal = roundMacro(kcalFromGrams(proteinG, carbsG, fatG))
@@ -172,8 +169,8 @@ export function recipeCardMeta(input: {
 
 export function incompleteNote(count: number): string | null {
   if (count <= 0) return null
-  if (count === 1) return 'Sin contar 1 ingrediente sin datos.'
-  return `Sin contar ${count} ingredientes sin datos.`
+  if (count === 1) return '1 ingrediente con datos incompletos.'
+  return `${count} ingredientes con datos incompletos.`
 }
 
 export function conflictMessage(otherName: string): string {

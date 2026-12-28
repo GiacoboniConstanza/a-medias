@@ -55,7 +55,84 @@ describe('cálculo por porción (RC11, ejemplo Mi pizza)', () => {
     const totals = recipeTotals(withGap)
     expect(totals.incompleteCount).toBe(1)
     expect(totals.proteinG).toBe(146)
-    expect(incompleteNote(1)).toBe('Sin contar 1 ingrediente sin datos.')
+    expect(incompleteNote(1)).toBe('1 ingrediente con datos incompletos.')
+    expect(incompleteNote(2)).toBe('2 ingredientes con datos incompletos.')
+  })
+})
+
+describe('macros parciales de ARGENFOODS', () => {
+  const pollo = { name: 'Pollo', grams: 100, proteinG: 25, carbsG: null, fatG: 5, kcal: 145 }
+  const papa = { name: 'Papa', grams: 100, proteinG: 2, carbsG: 17, fatG: null, kcal: 76 }
+  const aceite10 = { name: 'Aceite', grams: 10, proteinG: 0, carbsG: null, fatG: 10, kcal: 90 }
+  const aceite20 = { name: 'Aceite', grams: 20, proteinG: 0, carbsG: null, fatG: 20, kcal: 180 }
+
+  it('suma cada macro y kcal conocidos aunque falte otro (pollo + papa + aceite)', () => {
+    const totals = recipeTotals([pollo, papa, aceite10])
+    expect(totals).toMatchObject({
+      proteinG: 27,
+      carbsG: 17,
+      fatG: 15,
+      kcal: 311,
+      incompleteCount: 3,
+    })
+    expect(incompleteNote(totals.incompleteCount)).toBe('3 ingredientes con datos incompletos.')
+  })
+
+  it('distingue calorías con más aceite aunque carbsG sea null', () => {
+    const conMenos = recipeTotals([pollo, aceite10])
+    const conMas = recipeTotals([pollo, aceite20])
+    expect(conMenos.fatG).toBe(15)
+    expect(conMas.fatG).toBe(25)
+    expect(conMenos.kcal).toBe(235)
+    expect(conMas.kcal).toBe(325)
+    expect(conMas.kcal! - conMenos.kcal!).toBe(90)
+    expect(conMenos.carbsG).toBeNull()
+    expect(conMas.carbsG).toBeNull()
+  })
+
+  it('deja nulls si el ingrediente está vacío y suma completo si todos tienen datos', () => {
+    const empty = recipeTotals([
+      { name: 'Vacío', grams: 50, proteinG: null, carbsG: null, fatG: null, kcal: null },
+    ])
+    expect(empty).toEqual({
+      proteinG: null,
+      carbsG: null,
+      fatG: null,
+      kcal: null,
+      incompleteCount: 1,
+    })
+
+    const complete = recipeTotals(pizza)
+    expect(complete.incompleteCount).toBe(0)
+    expect(complete.proteinG).toBe(144)
+    expect(complete.carbsG).toBe(376)
+    expect(complete.fatG).toBe(120)
+    expect(complete.kcal).toBe(3160)
+  })
+
+  it('escala por porción y por cantidad de porciones', () => {
+    const ingredients = [pollo, papa, aceite10]
+    // 27/2→14, 17/2→9, 15/2→8; kcal = 4·14 + 4·9 + 9·8
+    expect(macrosPerServing(ingredients, 2)).toMatchObject({
+      proteinG: 14,
+      carbsG: 9,
+      fatG: 8,
+      kcal: 164,
+      incompleteCount: 3,
+    })
+    expect(macrosForPortions(ingredients, 2, 1)).toEqual({
+      proteinG: 14,
+      carbsG: 9,
+      fatG: 8,
+      kcal: 164,
+    })
+    // 14·½→7, 9·½→5, 8·½→4; kcal = 4·7 + 4·5 + 9·4
+    expect(macrosForPortions(ingredients, 2, 0.5)).toEqual({
+      proteinG: 7,
+      carbsG: 5,
+      fatG: 4,
+      kcal: 84,
+    })
   })
 })
 
