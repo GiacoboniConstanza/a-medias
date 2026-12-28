@@ -59,6 +59,7 @@ export function ExpenseLine({
     expense.isShared && whoPaid === 'partner' && meId && splitPercents
       ? mySharedCut(expense.amount, meId, splitPercents)
       : null
+  const signed = expenseDisplaySigned(expense.amount, whoPaid !== 'partner')
   return (
     <button
       type="button"
@@ -90,7 +91,7 @@ export function ExpenseLine({
       </span>
       <span className="flex flex-col items-end self-center pl-2">
         <span className="whitespace-nowrap font-display text-lg font-semibold leading-[26px] text-tinta">
-          {formatSigned(expenseDisplaySigned(expense.amount))}
+          {signed == null ? formatMoney(expense.amount) : formatSigned(signed)}
         </span>
         {myCut != null ? (
           <span className="whitespace-nowrap text-sm font-medium text-gris">Te toca {formatMoney(myCut)}</span>

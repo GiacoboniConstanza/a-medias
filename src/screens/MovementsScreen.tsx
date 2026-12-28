@@ -19,6 +19,7 @@ import { isHubHome } from '../lib/modules.ts'
 import { buildMovementsCsv, downloadText } from '../lib/csv.ts'
 import { partnerId } from '../lib/derive.ts'
 import { expenseDisplaySigned, expenseFlowSigned } from '../lib/movement-amount.ts'
+import { assignRunningBalances } from '../lib/running-balance.ts'
 import { mySharedCut } from '../lib/split.ts'
 import { expenseSpan, type DatePreset, type ExpenseSpan } from '../lib/expense-range.ts'
 import { matchesCategories, matchesScope, matchesSpan, type ScopeFilter } from '../lib/finance-filters.ts'
@@ -44,12 +45,14 @@ type MovementRow = {
   title: string
   subtitle: string
   amount: number
-  /** Signo para mostrar (− en todo gasto). */
+  /** Signo para mostrar (− si salió de mi billetera; null si no). */
   signed: number | null
   /** Signo que cuenta en Entró/Salió (null si pagó la otra). */
   flowSigned: number | null
-  /** Mi parte de un compartido que pagó la otra. */
+  /** Mi parte de un compartido (pagado por mí o por la otra). */
   myCut: number | null
+  /** Saldo de caja después de este movimiento (null si no mueve la caja). */
+  runningBalance: number | null
   spentOn: string
   period: string
   isShared: boolean
@@ -206,6 +209,22 @@ export function MovementsScreen() {
   const who = (filters.who ?? 'all') as WhoFilter
   const span = expenseSpan(month, filters.preset as DatePreset, filters.customFrom || month, filters.customTo || end)
 
+  const monthRows = buildRows({
+    data,
+    meId,
+    month,
+    partnerName: partnerLabel,
+    otherId,
+    scope: 'all',
+    who: 'all',
+    categoryIds: [],
+    savingId: null,
+    preset: 'month',
+    span,
+    tipo: 'todos',
+    transfers,
+  })
+  const runningById = assignRunningBalances(monthRows)
   const rows = buildRows({
     data,
     meId,
@@ -220,7 +239,10 @@ export function MovementsScreen() {
     span,
     tipo,
     transfers,
-  })
+  }).map((row) => ({
+    ...row,
+    runningBalance: runningById.has(row.id) ? (runningById.get(row.id) ?? null) : null,
+  }))
 
   const fixedExpenseIds = new Set<string>()
   for (const item of data.fixed) {
@@ -835,56 +857,80 @@ export function MovementsScreen() {
             <section key={group.label}>
               <h2 className="mb-2 text-sm font-semibold text-gris">{group.label}</h2>
               <ul className="space-y-0">
-                {group.rows.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className="grid min-h-[62px] w-full grid-cols-[52px_1fr_auto] items-center gap-2 border-t border-dashed border-linea-punteada py-2 text-left"
-                      onClick={() => {
-                        if (row.expense) setEditingExpense(row.expense)
-                        else if (row.transfer) setEditingTransfer(row.transfer)
-                        else if (row.savingMove) setEditingSavingMove(row.savingMove)
-                        else if (row.extra) setEditingExtra(row.extra)
-                      }}
-                    >
-                      <span
-                        className="grid h-10 w-10 place-items-center rounded-full border-2"
-                        style={{ background: row.fill, borderColor: row.border, color: row.border }}
+                {group.rows.map((row) => {
+                  const sharedPaidByMe = row.kind === 'gasto' && row.isShared && row.payerId === meId
+                  const sharedPaidByOther = row.kind === 'gasto' && row.isShared && row.payerId !== meId
+                  const amountText =
+                    row.signed == null ? formatMoney(row.amount) : formatSigned(row.signed)
+                  return (
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        className="grid min-h-[62px] w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-2 border-t border-dashed border-linea-punteada py-2 text-left"
+                        onClick={() => {
+                          if (row.expense) setEditingExpense(row.expense)
+                          else if (row.transfer) setEditingTransfer(row.transfer)
+                          else if (row.savingMove) setEditingSavingMove(row.savingMove)
+                          else if (row.extra) setEditingExtra(row.extra)
+                        }}
                       >
-                        <AppIcon name={row.icon} />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-display text-lg font-semibold text-tinta">{row.title}</span>
-                          {row.private ? (
-                            <span className="inline-flex h-[var(--alto-chip)] items-center gap-1 rounded-full border border-gris px-2 text-sm font-semibold text-gris">
-                              <AppIcon name="lock" /> Privado
+                        <span
+                          className="grid h-10 w-10 place-items-center rounded-full border-2"
+                          style={{ background: row.fill, borderColor: row.border, color: row.border }}
+                        >
+                          <AppIcon name={row.icon} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-display text-lg font-semibold text-tinta">{row.title}</span>
+                            {row.private ? (
+                              <span className="inline-flex h-[var(--alto-chip)] items-center gap-1 rounded-full border border-gris px-2 text-sm font-semibold text-gris">
+                                <AppIcon name="lock" /> Privado
+                              </span>
+                            ) : null}
+                          </span>
+                          {row.subtitle ? (
+                            <span className="block text-sm font-medium text-gris">{row.subtitle}</span>
+                          ) : null}
+                          {sharedPaidByMe && row.myCut != null ? (
+                            <span className="block text-sm font-medium tabular-nums text-gris">
+                              Te toca {formatMoney(row.myCut)}
                             </span>
                           ) : null}
                         </span>
-                        {row.subtitle ? <span className="block text-sm font-medium text-gris">{row.subtitle}</span> : null}
-                      </span>
-                      <span className="flex min-w-0 flex-col items-end self-center">
-                        <span
-                          className={`whitespace-nowrap font-display text-lg font-semibold ${
-                            row.kind === 'ingreso'
-                              ? 'text-mostaza-ink'
-                              : row.kind === 'transferencia'
-                                ? 'text-ciruela-ink'
-                                : 'text-tinta'
-                          }`}
-                        >
-                          {row.signed == null ? formatMoney(row.amount) : formatSigned(row.signed)}
-                        </span>
-                        {row.myCut != null ? (
-                          <span className="whitespace-nowrap text-sm font-medium text-gris">
-                            Te toca {formatMoney(row.myCut)}
+                        <span className="flex flex-none flex-col items-end self-center text-right">
+                          <span
+                            className={`whitespace-nowrap font-display text-lg font-semibold ${
+                              row.kind === 'ingreso'
+                                ? 'text-mostaza-ink'
+                                : row.kind === 'transferencia'
+                                  ? 'text-ciruela-ink'
+                                  : 'text-tinta'
+                            }`}
+                          >
+                            {amountText}
                           </span>
-                        ) : null}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                          {sharedPaidByOther && row.myCut != null ? (
+                            <span className="whitespace-nowrap text-sm font-medium tabular-nums text-gris">
+                              Te toca {formatMoney(row.myCut)}
+                            </span>
+                          ) : null}
+                          {!sharedPaidByOther && row.runningBalance != null ? (
+                            <span
+                              className={
+                                row.runningBalance < 0
+                                  ? 'whitespace-nowrap text-sm font-bold tabular-nums text-rosa-texto'
+                                  : 'whitespace-nowrap text-sm font-medium tabular-nums text-gris'
+                              }
+                            >
+                              Saldo {formatMoney(row.runningBalance)}
+                            </span>
+                          ) : null}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             </section>
           ))}
@@ -1227,16 +1273,16 @@ function buildRows(input: {
       title: expense.title,
     })
     const surface = iconSurface(category?.icon || 'tag')
-    const showCut = expense.isShared && !paidByMe
     items.push({
       id: expense.id,
       kind: 'gasto',
       title,
       subtitle,
       amount: expense.amount,
-      signed: expenseDisplaySigned(expense.amount),
+      signed: expenseDisplaySigned(expense.amount, paidByMe),
       flowSigned: expenseFlowSigned(expense.amount, paidByMe),
-      myCut: showCut ? mySharedCut(expense.amount, meId, data.splitPercents) : null,
+      myCut: expense.isShared ? mySharedCut(expense.amount, meId, data.splitPercents) : null,
+      runningBalance: null,
       spentOn: expense.spentOn,
       period: expense.period,
       isShared: expense.isShared,
@@ -1262,6 +1308,7 @@ function buildRows(input: {
       signed: extra.amount,
       flowSigned: extra.amount,
       myCut: null,
+      runningBalance: null,
       spentOn: extra.receivedOn,
       period: month,
       isShared: false,
@@ -1287,6 +1334,7 @@ function buildRows(input: {
         signed: base,
         flowSigned: base,
         myCut: null,
+        runningBalance: null,
         spentOn,
         period: month,
         isShared: false,
@@ -1317,6 +1365,7 @@ function buildRows(input: {
       signed: transferSigned,
       flowSigned: transferSigned,
       myCut: null,
+      runningBalance: null,
       spentOn: transfer.transferredOn,
       period: transfer.period,
       isShared: false,
@@ -1352,6 +1401,7 @@ function buildRows(input: {
       signed: moveSigned,
       flowSigned: moveSigned,
       myCut: null,
+      runningBalance: null,
       spentOn: move.spentOn,
       period: move.period,
       isShared: saving.isShared,
