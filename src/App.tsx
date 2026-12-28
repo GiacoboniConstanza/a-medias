@@ -83,8 +83,8 @@ const SplitHelpScreen = lazy(() =>
 const ShareScreen = lazy(() =>
   import('./screens/ShareScreen.tsx').then((module) => ({ default: module.ShareScreen })),
 )
-const YearScreen = lazy(() =>
-  import('./screens/YearScreen.tsx').then((module) => ({ default: module.YearScreen })),
+const ReportsScreen = lazy(() =>
+  import('./screens/ReportsScreen.tsx').then((module) => ({ default: module.ReportsScreen })),
 )
 const CompareMonthsScreen = lazy(() =>
   import('./screens/CompareMonthsScreen.tsx').then((module) => ({ default: module.CompareMonthsScreen })),
@@ -190,7 +190,8 @@ export function App() {
                 <Route path="sueldo" element={<SalaryScreen />} />
                 <Route path="reparto" element={<SplitScreen />} />
                 <Route path="reparto/ayuda" element={<SplitHelpScreen />} />
-                <Route path="mi-anio" element={<YearScreen />} />
+                <Route path="informes" element={<ReportsScreen />} />
+                <Route path="mi-anio" element={<ReportsScreen initialTab="anual" />} />
                 <Route path="mi-anio/comparar" element={<CompareMonthsScreen />} />
                 <Route path="presupuesto" element={<BudgetScreen />} />
                 <Route path="planes" element={<PlansScreen />} />

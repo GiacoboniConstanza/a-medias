@@ -37,20 +37,8 @@ import {
   type PeriodRepayment,
   type Transfer,
 } from '../lib/transfers.ts'
-import { isHubHome } from '../lib/modules.ts'
+import { FINANCE_ROUTES, isHubHome } from '../lib/modules.ts'
 import { effectiveSalary } from '../lib/salary.ts'
-
-function yearBannerKey(userId: string, year: number) {
-  return `a-medias.balance-anio.${userId}.${year}`
-}
-
-function yearBannerClosed(key: string) {
-  try {
-    return localStorage.getItem(key) === '1'
-  } catch {
-    return false
-  }
-}
 
 export function HomeScreen() {
   const { profile } = useAuth()
@@ -60,7 +48,6 @@ export function HomeScreen() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [toast, setToast] = useState('')
-  const [closedBanner, setClosedBanner] = useState<string | null>(null)
   const [transferMoves, setTransferMoves] = useState<{ loans: PeriodLoan[]; repayments: PeriodRepayment[] }>({
     loans: [],
     repayments: [],
@@ -141,10 +128,6 @@ export function HomeScreen() {
 
   if (!profile) return null
 
-  const year = new Date().getFullYear()
-  const bannerKey = yearBannerKey(profile.id, year)
-  const showBanner = closedBanner !== bannerKey && !yearBannerClosed(bannerKey)
-
   if (loading && !data) {
     return (
       <div className="space-y-4">
@@ -189,15 +172,6 @@ export function HomeScreen() {
   const showSaldo = Boolean(otherId) && (hasShared || hasOpenTransfers)
   const aMano = debt.even
   const settled = Boolean(data.settlement)
-
-  function closeBanner() {
-    try {
-      localStorage.setItem(bannerKey, '1')
-    } catch {
-      // ignore
-    }
-    setClosedBanner(bannerKey)
-  }
 
   function openSaldo() {
     const next = new URLSearchParams(params)
@@ -299,6 +273,8 @@ export function HomeScreen() {
         </div>
       </Card>
 
+      <InformesHomeCard />
+
       <BudgetCard
         month={month}
         rows={budgetRows}
@@ -311,19 +287,6 @@ export function HomeScreen() {
 
       {hub ? null : <PartnerMemos />}
       {modules.error ? <p className="mb-3 text-center text-sm font-semibold text-tinta">{modules.error}</p> : null}
-
-      {showBanner ? (
-        <div className="mb-3 flex h-14 items-center gap-1 rounded-2xl border border-line bg-sand-soft pl-3 pr-1">
-          <AppIcon name="chart-pie" className="shrink-0 text-mostaza-ink" />
-          <p className="min-w-0 flex-1 font-display text-base font-semibold text-title">Tu balance {year} está listo</p>
-          <Link to="/mi-anio" className="grid h-12 w-12 place-items-center text-base font-bold text-mostaza-ink">
-            Ver
-          </Link>
-          <button type="button" aria-label="Cerrar aviso" onClick={closeBanner} className="grid h-12 w-12 place-items-center text-title">
-            <AppIcon name="xmark" />
-          </button>
-        </div>
-      ) : null}
 
       {!otherId ? (
         <Card>
@@ -366,6 +329,24 @@ export function HomeScreen() {
         />
       ) : null}
     </>
+  )
+}
+
+function InformesHomeCard() {
+  return (
+    <Link
+      to={FINANCE_ROUTES.informes}
+      className="mt-3 grid min-h-16 w-full grid-cols-[40px_1fr_20px] items-center gap-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left"
+    >
+      <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-azul-ink bg-azul-claro text-base text-azul-ink">
+        <AppIcon name="chart-pie" />
+      </span>
+      <span className="min-w-0">
+        <span className="block font-display text-lg font-semibold text-tinta">Informes</span>
+        <span className="block text-sm font-semibold text-gris">Mensual y anual</span>
+      </span>
+      <AppIcon name="chevron-right" className="justify-self-end text-tinta" />
+    </Link>
   )
 }
 
