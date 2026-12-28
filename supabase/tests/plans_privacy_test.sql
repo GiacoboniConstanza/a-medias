@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(32);
 
 insert into auth.users (id, email, raw_user_meta_data)
 values
@@ -370,6 +370,89 @@ select is(
   private.plan_partner_status_at('2027-05-01'),
   'falta_sueldo',
   'sin sueldo de Maru en el mes → falta_sueldo'
+);
+
+-- Transferencias del mes (junio 2027): mismo efecto de caja que loanMonthEffect
+-- JWT sigue siendo Coty → partner = Maru. Mitad: ítem 180k → parte Maru 90k, sueldo 100k → margen 10k.
+reset role;
+select set_config('request.jwt.claim.sub', 'a1000001-0001-4001-8001-000000000001', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"a1000001-0001-4001-8001-000000000001","role":"authenticated"}',
+  true
+);
+
+insert into public.household_split_settings (
+  household_id, mode, percent_by_user, effective_from, created_by
+)
+select p.household_id, 'even', '{}'::jsonb, '2027-06-01', p.id
+from public.profiles as p
+where p.id = 'a1000001-0001-4001-8001-000000000001';
+
+insert into public.base_salaries (user_id, amount, effective_from)
+values
+  ('a1000001-0001-4001-8001-000000000001', 100000, '2027-06-01'),
+  ('a1000002-0002-4002-8002-000000000002', 100000, '2027-06-01');
+
+update public.plan_items
+set chosen = true, amount = 180000
+where id = 'a2000001-0001-4001-8001-000000000001';
+
+select is(
+  private.plan_partner_status_at('2027-06-01'),
+  'alcanza',
+  'junio sin transferencias: margen 10k → alcanza'
+);
+
+-- Maru envía 15k a Coty en junio → margen -5k → no_alcanza
+insert into public.transfers (from_id, to_id, amount, transferred_on, period, created_by)
+values (
+  'a1000002-0002-4002-8002-000000000002',
+  'a1000001-0001-4001-8001-000000000001',
+  15000,
+  '2027-06-10',
+  '2027-06-01',
+  'a1000002-0002-4002-8002-000000000002'
+);
+
+select is(
+  private.plan_partner_status_at('2027-06-01'),
+  'no_alcanza',
+  'transferencia enviada por Maru en el mes → no_alcanza'
+);
+
+-- Coty envía 20k a Maru en junio → net +5k → margen 15k → alcanza
+insert into public.transfers (from_id, to_id, amount, transferred_on, period, created_by)
+values (
+  'a1000001-0001-4001-8001-000000000001',
+  'a1000002-0002-4002-8002-000000000002',
+  20000,
+  '2027-06-15',
+  '2027-06-01',
+  'a1000001-0001-4001-8001-000000000001'
+);
+
+select is(
+  private.plan_partner_status_at('2027-06-01'),
+  'alcanza',
+  'transferencia recibida por Maru en el mes → alcanza'
+);
+
+-- Transferencia grande de Maru en julio no afecta junio
+insert into public.transfers (from_id, to_id, amount, transferred_on, period, created_by)
+values (
+  'a1000002-0002-4002-8002-000000000002',
+  'a1000001-0001-4001-8001-000000000001',
+  100000,
+  '2027-07-05',
+  '2027-07-01',
+  'a1000002-0002-4002-8002-000000000002'
+);
+
+select is(
+  private.plan_partner_status_at('2027-06-01'),
+  'alcanza',
+  'transferencia de otro mes no afecta target_month'
 );
 
 -- authenticated no ejecuta el helper privado
