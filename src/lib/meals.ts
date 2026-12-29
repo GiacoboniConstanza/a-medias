@@ -305,6 +305,14 @@ export function compositionAriaLabel(shares: CompositionShares, scope = 'tu día
   return `De qué estuvo hecho ${scope}: proteína ${shares.proteinPct} %, hidratos ${shares.carbsPct} %, grasas ${shares.fatPct} %`
 }
 
+/** Gramos de una porción: enteros sin decimal; si no, hasta 1 decimal (coma). */
+export function formatPortionGrams(value: number): string {
+  return new Intl.NumberFormat('es-AR', {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 0,
+  }).format(value)
+}
+
 /** `grams` es el total ya aplicado (como se guarda en `portion_grams`). */
 export function portionDisplay(input: {
   label?: string | null
@@ -315,13 +323,19 @@ export function portionDisplay(input: {
   if (input.manual && !input.label) return '1 porción'
   const label = (input.label ?? 'porción').trim()
   const qty = input.qty != null && input.qty !== 1 ? formatPortionQty(input.qty) : null
-  const head = qty
-    ? `${qty} ${label.toLowerCase()}`
-    : /^(\d|½)/.test(label)
-      ? label
-      : `1 ${label.toLowerCase()}`
+  let head: string
+  if (qty) {
+    // Etiqueta casera que ya trae «1 » o «½ »: reemplazar la cantidad, sin pluralizar.
+    head = /^(½|1)(?=\s|$)/.test(label)
+      ? label.replace(/^(½|1)(?=\s|$)/, qty)
+      : `${qty} ${label.toLowerCase()}`
+  } else if (/^(\d|½)/.test(label)) {
+    head = label
+  } else {
+    head = `1 ${label.toLowerCase()}`
+  }
   if (input.grams != null && input.grams > 0) {
-    return `${head} (${formatAmount(input.grams)} g)`
+    return `${head} (${formatPortionGrams(input.grams)} g)`
   }
   return head
 }

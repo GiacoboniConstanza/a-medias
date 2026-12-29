@@ -9,6 +9,7 @@ import {
   compositionPhrase,
   compositionShares,
   formatAmount,
+  formatPortionGrams,
   formatPortionQty,
   parseMacro,
   roundMacro,
@@ -258,7 +259,7 @@ export function MealPortionSheet({
               }}
             >
               {!useGrams && portionIndex === index ? '✓ ' : ''}
-              {portion.label} · {formatAmount(portion.grams)} g
+              {portion.label} · {formatPortionGrams(portion.grams)} g
             </Chip>
           ))}
           <Chip

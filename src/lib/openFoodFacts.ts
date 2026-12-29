@@ -1,5 +1,5 @@
 import type { FoodPortion, MacroInput } from './meals.ts'
-import { roundMacro, scalePer100 } from './meals.ts'
+import { portionDisplay, roundMacro, scalePer100 } from './meals.ts'
 
 /** Cliente mínimo de Open Food Facts (R5, R12, R13, R14). Sin escáner (R23). */
 
@@ -105,12 +105,12 @@ export function offRowMeta(product: OffProduct): { detail: string; incomplete: b
   )
   if (macros.proteinG == null) {
     return {
-      detail: `${portion.label.toLowerCase()} (${portion.grams} g) · Le faltan datos`,
+      detail: `${portionDisplay({ label: portion.label, grams: portion.grams })} · Le faltan datos`,
       incomplete: true,
     }
   }
   return {
-    detail: `1 ${portion.label.toLowerCase()} (${portion.grams} g) · ${macros.proteinG} g de proteína`,
+    detail: `${portionDisplay({ label: portion.label, grams: portion.grams })} · ${macros.proteinG} g de proteína`,
     incomplete: product.missing.length > 0,
   }
 }

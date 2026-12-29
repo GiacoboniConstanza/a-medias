@@ -12,13 +12,16 @@ import {
   dayCaloriesLabel,
   dayTotals,
   defaultCopyDayChip,
+  foodRowSubtitle,
   formatAmount,
+  formatPortionGrams,
   fruitScale,
   groupRecentsByMoment,
   hasCompositionData,
   kcalFromGrams,
   mealNamesForType,
   mealTypeForContext,
+  portionDisplay,
   proteinPercent,
   recentFromMeals,
   resolveCopyDayIso,
@@ -135,6 +138,45 @@ describe('porciones y redondeo (R7, R22, R27)', () => {
     })
     expect(stepQuantity(1, 0.5, 'portion')).toBe(1.5)
     expect(stepQuantity(100, 10, 'grams')).toBe(110)
+  })
+})
+
+describe('porciones caseras (etiqueta y gramos)', () => {
+  it('no antepone «1 » si la etiqueta ya empieza con dígito o ½', () => {
+    expect(portionDisplay({ label: '1 huevo', grams: 50 })).toBe('1 huevo (50 g)')
+    expect(portionDisplay({ label: '100 g', grams: 100 })).toBe('100 g (100 g)')
+    expect(portionDisplay({ label: 'porción', grams: 80 })).toBe('1 porción (80 g)')
+  })
+
+  it('muestra gramos con hasta 1 decimal cuando no son enteros', () => {
+    expect(formatPortionGrams(4.6)).toBe('4,6')
+    expect(formatPortionGrams(2.7)).toBe('2,7')
+    expect(formatPortionGrams(50)).toBe('50')
+    expect(portionDisplay({ label: '1 galletita', grams: 4.6 })).toBe('1 galletita (4,6 g)')
+    expect(portionDisplay({ label: '1 aceituna', grams: 2.7 })).toBe('1 aceituna (2,7 g)')
+  })
+
+  it('aplica cantidades 1, 2 y ½ sin pluralizar ni duplicar el número', () => {
+    expect(portionDisplay({ label: '1 huevo', qty: 1, grams: 50 })).toBe('1 huevo (50 g)')
+    expect(portionDisplay({ label: '1 huevo', qty: 2, grams: 100 })).toBe('2 huevo (100 g)')
+    expect(portionDisplay({ label: '1 taza', qty: 0.5, grams: 70 })).toBe('½ taza (70 g)')
+    expect(portionDisplay({ label: '100 g', qty: 1, grams: 100 })).toBe('100 g (100 g)')
+    expect(
+      foodRowSubtitle({
+        label: '1 huevo',
+        qty: 1,
+        grams: 50,
+        proteinG: 6,
+      }),
+    ).toBe('1 huevo (50 g) · 6 g de proteína')
+    expect(
+      foodRowSubtitle({
+        label: '1 galletita',
+        qty: 2,
+        grams: 9.2,
+        proteinG: 1,
+      }),
+    ).toBe('2 galletita (9,2 g) · 1 g de proteína')
   })
 })
 
