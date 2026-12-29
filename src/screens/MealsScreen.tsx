@@ -10,7 +10,9 @@ import { Button, Progress, Toast, inputClass } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
 import {
+  createMeals,
   deleteMeal,
+  deleteMeals,
   loadMealsForDay,
   loadNutritionGoals,
   saveProteinGoal,
@@ -22,9 +24,13 @@ import {
   MEAL_LABEL,
   MEAL_TYPES,
   argentinaISO,
+  buildCopiedDayFields,
+  buildCopiedMealFields,
   compositionPhrase,
   compositionShares,
   compositionSheetSubtitle,
+  copyDayToastMessage,
+  copyMealToastMessage,
   dayCaloriesLabel,
   dayTotals,
   foodRowSubtitle,
@@ -42,6 +48,7 @@ import {
   topContributors,
   type MealType,
 } from '../lib/meals.ts'
+import { CopyDaySheet, CopyMealSheet } from '../components/MealCopySheets.tsx'
 import { MealPortionSheet, type PortionDraft } from '../components/MealPortionSheet.tsx'
 import { RecipePortionSheet, type RecipePortionDraft } from '../components/RecipePortionSheet.tsx'
 import { loadRecipe, recipeExists } from '../lib/api.ts'
@@ -78,6 +85,8 @@ export function MealsScreen() {
     draft: RecipePortionDraft
   } | null>(null)
   const [toast, setToast] = useState<{ message: string; undo?: () => Promise<void> } | null>(null)
+  const [copyMeal, setCopyMeal] = useState<MealRow | null>(null)
+  const [copyDayOpen, setCopyDayOpen] = useState(false)
   const eatenOn = shiftArgentinaISO(today, offset)
   const fabMealType = mealTypeForContext(eatenOn)
 
@@ -328,6 +337,21 @@ export function MealsScreen() {
         </div>
       ) : null}
 
+      {!loading && !error && meals.length > 0 ? (
+        <div className="mb-3 flex min-h-11 items-center justify-between gap-3 px-1">
+          <p className="text-sm font-semibold tabular-nums text-muted">
+            {meals.length} {meals.length === 1 ? 'comida anotada' : 'comidas anotadas'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setCopyDayOpen(true)}
+            className="inline-flex h-11 items-center gap-2 rounded-full border-[1.5px] border-azul-ink bg-card px-3.5 text-sm font-bold"
+          >
+            <AppIcon name="copy" /> Copiar día
+          </button>
+        </div>
+      ) : null}
+
       {!loading && !error
         ? MEAL_TYPES.map((type) => {
             const items = meals.filter((meal) => meal.mealType === type)
@@ -348,7 +372,7 @@ export function MealsScreen() {
                     const legacy = isManualLegacy(meal)
                     const complete = hasCompositionData(meal)
                     return (
-                      <li key={meal.id}>
+                      <li key={meal.id} className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => {
@@ -358,7 +382,7 @@ export function MealsScreen() {
                             }
                             setEditing(meal)
                           }}
-                          className="flex min-h-[52px] w-full flex-col items-start justify-center px-1 py-2 text-left"
+                          className="flex min-h-[52px] min-w-0 flex-1 flex-col items-start justify-center px-1 py-2 text-left"
                         >
                           <span className="text-sm font-bold">{meal.name}</span>
                           <span className="text-sm font-semibold text-muted">
@@ -376,6 +400,14 @@ export function MealsScreen() {
                               Sus {formatAmount(meal.kcal)} calorías no suman: no tiene hidratos ni grasas.
                             </span>
                           ) : null}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Copiar ${meal.name} a otro día`}
+                          onClick={() => setCopyMeal(meal)}
+                          className="grid h-11 w-11 shrink-0 place-items-center text-azul-ink"
+                        >
+                          <AppIcon name="copy" />
                         </button>
                       </li>
                     )
@@ -513,6 +545,88 @@ export function MealsScreen() {
           }}
         />
       ) : null}
+
+      <CopyMealSheet
+        open={copyMeal != null}
+        meal={copyMeal}
+        viewingIso={eatenOn}
+        onClose={() => setCopyMeal(null)}
+        onCopy={async ({ eatenOn: destIso, mealType }) => {
+          if (!copyMeal || !profile) return
+          const fields = buildCopiedMealFields(copyMeal, destIso, mealType)
+          const [created] = await createMeals([
+            {
+              ownerId: profile.id,
+              eatenOn: fields.eatenOn,
+              mealType: fields.mealType,
+              name: fields.name,
+              proteinG: fields.proteinG,
+              carbsG: fields.carbsG,
+              fatG: fields.fatG,
+              kcal: fields.kcal,
+              portionLabel: fields.portionLabel,
+              portionQty: fields.portionQty,
+              portionGrams: fields.portionGrams,
+              foodSource: fields.foodSource,
+              foodRef: fields.foodRef,
+              brand: fields.brand,
+            },
+          ])
+          const name = copyMeal.name
+          setCopyMeal(null)
+          if (destIso === eatenOn && created) {
+            setMeals((current) => [...current, created].sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
+          }
+          setToast({
+            message: copyMealToastMessage(name, destIso, today),
+            undo: async () => {
+              if (!created) return
+              await deleteMeal(created.id)
+              if (destIso === eatenOn) {
+                setMeals((current) => current.filter((item) => item.id !== created.id))
+              }
+            },
+          })
+        }}
+      />
+
+      <CopyDaySheet
+        open={copyDayOpen}
+        meals={meals}
+        viewingIso={eatenOn}
+        viewingLabel={DAY_LABEL[offset]}
+        onClose={() => setCopyDayOpen(false)}
+        onCopy={async (destIso) => {
+          if (!profile || meals.length === 0) return
+          const fields = buildCopiedDayFields(meals, destIso)
+          const created = await createMeals(
+            fields.map((row) => ({
+              ownerId: profile.id,
+              eatenOn: row.eatenOn,
+              mealType: row.mealType,
+              name: row.name,
+              proteinG: row.proteinG,
+              carbsG: row.carbsG,
+              fatG: row.fatG,
+              kcal: row.kcal,
+              portionLabel: row.portionLabel,
+              portionQty: row.portionQty,
+              portionGrams: row.portionGrams,
+              foodSource: row.foodSource,
+              foodRef: row.foodRef,
+              brand: row.brand,
+            })),
+          )
+          const ids = created.map((row) => row.id)
+          setCopyDayOpen(false)
+          setToast({
+            message: copyDayToastMessage(created.length, destIso, today),
+            undo: async () => {
+              await deleteMeals(ids)
+            },
+          })
+        }}
+      />
     </>
   )
 }

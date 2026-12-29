@@ -1,4 +1,5 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
+import { faStar as faStarOutline } from '@fortawesome/free-regular-svg-icons'
 import {
   faAppleWhole,
   faBagShopping,
@@ -29,6 +30,7 @@ import {
   faCircleExclamation,
   faCircleInfo,
   faCookie,
+  faCopy,
   faChevronDown,
   faChevronLeft,
   faChevronRight,
@@ -191,6 +193,7 @@ const ICONS: Record<string, IconDefinition> = {
   'apple-whole': faAppleWhole,
   bullseye: faBullseye,
   cookie: faCookie,
+  copy: faCopy,
   heart: faHeart,
   house: faHouse,
   'house-circle-check': faHouseCircleCheck,
@@ -221,6 +224,7 @@ const ICONS: Record<string, IconDefinition> = {
   sliders: faSliders,
   'square-check': faSquareCheck,
   star: faStar,
+  'star-outline': faStarOutline,
   stethoscope: faStethoscope,
   'table-list': faTableList,
   tag: faTag,

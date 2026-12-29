@@ -462,3 +462,234 @@ export function compositionSheetSubtitle(offset: -1 | 0 | 1, iso: string): strin
   if (offset === -1) return `Ayer, ${long}`
   return `Mañana, ${long}`
 }
+
+export type CopyDayChip = 'hoy' | 'manana' | 'otro'
+
+/** D3: si ves hoy → Mañana; si ves otro día → Hoy. */
+export function defaultCopyDayChip(viewingIso: string, todayIso = argentinaISO()): CopyDayChip {
+  return viewingIso === todayIso ? 'manana' : 'hoy'
+}
+
+export function resolveCopyDayIso(
+  chip: CopyDayChip,
+  todayIso = argentinaISO(),
+  otherIso?: string | null,
+): string {
+  if (chip === 'hoy') return todayIso
+  if (chip === 'manana') return shiftArgentinaISO(todayIso, 1)
+  return otherIso && /^\d{4}-\d{2}-\d{2}$/.test(otherIso) ? otherIso : todayIso
+}
+
+/** Fecha corta para el botón («30 de diciembre»). */
+export function formatDayMonth(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day, 15))
+  return new Intl.DateTimeFormat('es-AR', {
+    timeZone: ARGENTINA,
+    day: 'numeric',
+    month: 'long',
+  }).format(date)
+}
+
+export function copyDestinationShortLabel(iso: string, todayIso = argentinaISO()): string {
+  if (iso === todayIso) return 'hoy'
+  if (iso === shiftArgentinaISO(todayIso, 1)) return 'mañana'
+  return formatDayMonth(iso)
+}
+
+export function copyMealButtonLabel(iso: string, todayIso = argentinaISO()): string {
+  const short = copyDestinationShortLabel(iso, todayIso)
+  if (short === 'hoy' || short === 'mañana') return `Copiar a ${short}`
+  return `Copiar al ${short}`
+}
+
+export function copyDayButtonLabel(count: number, iso: string, todayIso = argentinaISO()): string {
+  const short = copyDestinationShortLabel(iso, todayIso)
+  const noun = count === 1 ? '1 comida' : `${count} comidas`
+  if (short === 'hoy' || short === 'mañana') return `Copiar ${noun} a ${short}`
+  return `Copiar ${noun} al ${short}`
+}
+
+export function copyMealToastMessage(name: string, iso: string, todayIso = argentinaISO()): string {
+  return `Copiaste ${name} a ${copyDestinationShortLabel(iso, todayIso)}.`
+}
+
+export function copyDayToastMessage(count: number, iso: string, todayIso = argentinaISO()): string {
+  const short = copyDestinationShortLabel(iso, todayIso)
+  if (count === 1) return `Copiaste 1 comida a ${short}.`
+  return `Copiaste ${count} comidas a ${short}.`
+}
+
+export function foodNameKey(name: string): string {
+  return name.trim().toLocaleLowerCase('es')
+}
+
+export type CopiedMealFields = {
+  name: string
+  proteinG: number | null
+  carbsG: number | null
+  fatG: number | null
+  kcal: number | null
+  portionLabel: string | null
+  portionQty: number | null
+  portionGrams: number | null
+  foodSource: FoodSource | null
+  foodRef: string | null
+  brand: string | null
+  mealType: MealType
+  eatenOn: string
+}
+
+/** RC15: copia fija de los valores ya guardados; no recalcula desde la receta. */
+export function buildCopiedMealFields(
+  meal: {
+    name: string
+    proteinG: number | null
+    carbsG: number | null
+    fatG: number | null
+    kcal: number | null
+    portionLabel: string | null
+    portionQty: number | null
+    portionGrams: number | null
+    foodSource: FoodSource | null
+    foodRef: string | null
+    brand: string | null
+    mealType: MealType
+  },
+  eatenOn: string,
+  mealType: MealType = meal.mealType,
+): CopiedMealFields {
+  return {
+    name: meal.name,
+    proteinG: meal.proteinG,
+    carbsG: meal.carbsG,
+    fatG: meal.fatG,
+    kcal: meal.kcal,
+    portionLabel: meal.portionLabel,
+    portionQty: meal.portionQty,
+    portionGrams: meal.portionGrams,
+    foodSource: meal.foodSource,
+    foodRef: meal.foodRef,
+    brand: meal.brand,
+    mealType,
+    eatenOn,
+  }
+}
+
+export function buildCopiedDayFields(
+  meals: ReadonlyArray<{
+    name: string
+    proteinG: number | null
+    carbsG: number | null
+    fatG: number | null
+    kcal: number | null
+    portionLabel: string | null
+    portionQty: number | null
+    portionGrams: number | null
+    foodSource: FoodSource | null
+    foodRef: string | null
+    brand: string | null
+    mealType: MealType
+  }>,
+  eatenOn: string,
+): CopiedMealFields[] {
+  return meals.map((meal) => buildCopiedMealFields(meal, eatenOn, meal.mealType))
+}
+
+export type FavoriteSortable = { name: string }
+
+/** D8: favoritos del momento actual primero, después alfabético. */
+export function sortFavoritesByMoment<T extends FavoriteSortable>(
+  favorites: readonly T[],
+  momentKeys: ReadonlySet<string>,
+): T[] {
+  return [...favorites].sort((a, b) => {
+    const aMoment = momentKeys.has(foodNameKey(a.name)) ? 0 : 1
+    const bMoment = momentKeys.has(foodNameKey(b.name)) ? 0 : 1
+    if (aMoment !== bMoment) return aMoment - bMoment
+    return a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })
+  })
+}
+
+export function mealNamesForType(
+  meals: readonly { name: string; mealType: MealType }[],
+  mealType: MealType,
+): Set<string> {
+  const keys = new Set<string>()
+  for (const meal of meals) {
+    if (meal.mealType === mealType) keys.add(foodNameKey(meal.name))
+  }
+  return keys
+}
+
+export type RecentGroupItem = RecentFood & { mealType: MealType }
+
+export type RecentMomentGroups<T extends RecentGroupItem> = {
+  forMoment: T[]
+  others: T[]
+}
+
+/**
+ * D9: «Para tu {momento}» por frecuencia en ese momento y luego más reciente;
+ * «Otros recientes» por fecha. Sin duplicar favoritos ni nombres.
+ */
+export function groupRecentsByMoment<T extends RecentGroupItem>(
+  meals: readonly T[],
+  mealType: MealType,
+  favoriteKeys: ReadonlySet<string> = new Set(),
+  limit = 20,
+): RecentMomentGroups<T> {
+  type Acc = { item: T; count: number; lastAt: string }
+  const byKey = new Map<string, Acc>()
+  for (const meal of meals) {
+    const key = foodNameKey(meal.name)
+    if (favoriteKeys.has(key)) continue
+    const prev = byKey.get(key)
+    if (!prev) {
+      byKey.set(key, { item: meal, count: meal.mealType === mealType ? 1 : 0, lastAt: meal.createdAt })
+      continue
+    }
+    if (meal.mealType === mealType) prev.count += 1
+    if (meal.createdAt > prev.lastAt) {
+      prev.item = meal
+      prev.lastAt = meal.createdAt
+    }
+  }
+
+  const forMoment: Acc[] = []
+  const others: Acc[] = []
+  for (const acc of byKey.values()) {
+    if (acc.count > 0) forMoment.push(acc)
+    else others.push(acc)
+  }
+
+  forMoment.sort(
+    (a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt) || a.item.name.localeCompare(b.item.name, 'es'),
+  )
+  others.sort((a, b) => b.lastAt.localeCompare(a.lastAt) || a.item.name.localeCompare(b.item.name, 'es'))
+
+  const forMomentItems = forMoment.map((entry) => entry.item)
+  const othersItems = others.map((entry) => entry.item)
+  if (forMomentItems.length === 0) {
+    return { forMoment: [], others: othersItems.slice(0, limit) }
+  }
+  const remaining = Math.max(0, limit - forMomentItems.length)
+  return {
+    forMoment: forMomentItems.slice(0, limit),
+    others: othersItems.slice(0, remaining),
+  }
+}
+
+export function mealTypeMomentLabel(mealType: MealType): string {
+  return MEAL_LABEL[mealType].toLowerCase()
+}
+
+export function countMealsByType(
+  meals: readonly { mealType: MealType }[],
+): Partial<Record<MealType, number>> {
+  const counts: Partial<Record<MealType, number>> = {}
+  for (const meal of meals) {
+    counts[meal.mealType] = (counts[meal.mealType] ?? 0) + 1
+  }
+  return counts
+}
