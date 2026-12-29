@@ -1,5 +1,5 @@
 begin;
-select plan(20);
+select plan(21);
 
 -- Coty + Maru
 insert into auth.users (id, email, raw_user_meta_data)
@@ -292,10 +292,38 @@ select is(
   'gasto privado no genera aviso shared'
 );
 
--- 6) paid_from_bag excluido
+-- 6) paid_from_bag: shared+bolsa viola el check; privado de bolsa no avisa shared
 delete from public.expenses where id = 'e2000006-0006-4006-8006-000000000006';
-select set_config('app.bag_write', 'on', true);
 
+-- bag_write=on para pasar el trigger y llegar al check expenses_bag_is_private
+select set_config('app.bag_write', 'on', true);
+select throws_ok(
+  $$
+  insert into public.expenses (
+    id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period,
+    is_shared, paid_from_bag, created_at
+  ) values (
+    'e2000007-0007-4007-8007-000000000007',
+    current_setting('test.hid')::uuid,
+    'e1000002-0002-4002-8002-000000000002',
+    'e1000002-0002-4002-8002-000000000002',
+    current_setting('test.cat')::uuid,
+    'Desde bolsa shared',
+    600,
+    '2026-12-29',
+    '2026-12-01',
+    true,
+    true,
+    current_setting('test.at')::timestamptz - interval '15 minutes'
+  )
+  $$,
+  '23514',
+  null,
+  'gasto compartido desde bolsa no existe (check expenses_bag_is_private)'
+);
+select set_config('app.bag_write', '', true);
+
+select set_config('app.bag_write', 'on', true);
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period,
   is_shared, paid_from_bag, created_at
@@ -309,11 +337,10 @@ insert into public.expenses (
   600,
   '2026-12-29',
   '2026-12-01',
-  true,
+  false,
   true,
   current_setting('test.at')::timestamptz - interval '15 minutes'
 );
-
 select set_config('app.bag_write', '', true);
 
 select is(
