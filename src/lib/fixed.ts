@@ -203,7 +203,3 @@ export function editedCaption(updatedAt: string, name: string): string {
   return `Editado por ${who} el ${day}/${monthNumber}`
 }
 
-/** Guardar fuera del <form> (footer del Sheet): type=submit + form=id. */
-export function sheetFormSubmitProps(formId: string): { type: 'submit'; form: string } {
-  return { type: 'submit', form: formId }
-}

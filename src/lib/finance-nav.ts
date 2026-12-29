@@ -39,8 +39,8 @@ export function savingDetailBackTo(): '/ahorros' {
 }
 
 /** Comparar meses vuelve a Mi año. */
-export function compareMonthsBackTo(): '/mi-anio' {
-  return '/mi-anio'
+export function compareMonthsBackTo(): '/informes?vista=anual' {
+  return '/informes?vista=anual'
 }
 
 /**

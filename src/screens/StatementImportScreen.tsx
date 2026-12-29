@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
+import { HelpButton } from '../components/HelpButton.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Chip, FieldError, inputClass, Toggle } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
@@ -370,18 +371,21 @@ export function StatementImportScreen() {
   return (
     <div className="min-h-dvh bg-crema">
       <section className="scallop-b bg-azul px-4 pb-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <div className="flex min-h-11 items-center gap-1">
-          <button
-            type="button"
-            aria-label="Volver"
-            aria-disabled={saving || undefined}
-            className="-ml-3 grid h-11 w-11 place-items-center text-tinta disabled:text-gris"
-            disabled={saving}
-            onClick={requestLeave}
-          >
-            <AppIcon name="chevron-left" />
-          </button>
-          <h1 className="font-display text-[34px] font-semibold leading-tight text-tinta">Subir resumen</h1>
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label="Volver"
+              aria-disabled={saving || undefined}
+              className="-ml-3 grid h-11 w-11 place-items-center text-tinta disabled:text-gris"
+              disabled={saving}
+              onClick={requestLeave}
+            >
+              <AppIcon name="chevron-left" />
+            </button>
+            <h1 className="font-display text-[34px] font-semibold leading-tight text-tinta">Subir resumen</h1>
+          </div>
+          <HelpButton helpId="subir-resumen" partnerName={partnerNick} className="shrink-0 -mr-2" />
         </div>
         {step === 'review' && periodLabel ? (
           <p className="mt-1 text-sm font-semibold text-tinta">{periodLabel}</p>

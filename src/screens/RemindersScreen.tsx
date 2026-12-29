@@ -340,7 +340,7 @@ export function RemindersScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile.displayName} />
+      <FinanceTopBar hub={hub} name={profile.displayName} helpId="gastos-fijos" partnerName={partnerName} />
       <FinanceSecondTitle
         backTo={backTo}
         title="Gastos fijos"

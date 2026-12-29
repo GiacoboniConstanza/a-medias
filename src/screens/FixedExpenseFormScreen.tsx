@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
+import { HelpButton } from '../components/HelpButton.tsx'
 import { FixedExpenseFormFields } from '../components/FixedExpenseFormFields.tsx'
 import { Button, ErrorText } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
@@ -469,14 +470,22 @@ export function FixedExpenseFormScreen() {
   return (
     <div className="min-h-dvh bg-crema">
       <section className="scallop-b bg-azul px-4 pb-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <button
-          type="button"
-          aria-label="Volver"
-          className="-ml-3 inline-flex min-h-12 min-w-11 items-center justify-center text-tinta"
-          onClick={close}
-        >
-          <AppIcon name="chevron-left" />
-        </button>
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-label="Volver"
+            className="-ml-3 inline-flex min-h-12 min-w-11 items-center justify-center text-tinta"
+            onClick={close}
+          >
+            <AppIcon name="chevron-left" />
+          </button>
+          <HelpButton
+            helpId="gasto-fijo-form"
+            partnerName=""
+            titleOverride={formTitle(kind, Boolean(editing))}
+            className="-mr-2.5"
+          />
+        </div>
         <h1 className="font-display text-[34px] font-semibold text-tinta">{formTitle(kind, Boolean(editing))}</h1>
         <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo">
           {KIND_OPTIONS.map((option) => {

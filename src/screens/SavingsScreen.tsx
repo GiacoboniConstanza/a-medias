@@ -99,7 +99,7 @@ export function SavingsScreen() {
 
   return (
     <>
-      <Header hub={hub} name={profile.displayName} />
+      <Header hub={hub} name={profile.displayName} partnerName={partnerLabel} />
 
       <div className="mb-4">
         <MonthlySavingGoalCard status={goalStatus} onOpen={() => setGoalOpen(true)} />
@@ -205,10 +205,10 @@ export function SavingsScreen() {
   )
 }
 
-function Header({ hub, name }: { hub: boolean; name: string }) {
+function Header({ hub, name, partnerName = '' }: { hub: boolean; name: string; partnerName?: string }) {
   return (
     <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 pt-2 text-tinta">
-      <FinanceTopBar hub={hub} name={name} />
+      <FinanceTopBar hub={hub} name={name} helpId="ahorros" partnerName={partnerName} />
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-[34px] font-semibold">Ahorros</h1>

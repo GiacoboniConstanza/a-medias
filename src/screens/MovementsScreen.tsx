@@ -693,7 +693,7 @@ export function MovementsScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile.displayName} />
+      <FinanceTopBar hub={hub} name={profile.displayName} helpId="movimientos" partnerName={partnerLabel} />
       <MonthSwitcher />
       {settled ? (
         <p id={saldadoId} className="mb-3 flex items-center gap-2 text-sm font-medium text-gris">

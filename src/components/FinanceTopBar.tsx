@@ -4,12 +4,26 @@ import {
   financeTopBarLead,
   financeTopBarShowsModules,
 } from '../lib/finance-nav.ts'
+import type { FinanceHelpId } from '../lib/finance-help.ts'
 import { AppIcon } from './AppIcon.tsx'
+import { HelpButton } from './HelpButton.tsx'
 import { NotificationBell } from './NotificationBell.tsx'
 import { SectionHeader } from './SectionHeader.tsx'
 
 /** Topbar de Finanzas: casita/saludo, campana, engranaje a Ajustes y (sin hub) módulos. */
-export function FinanceTopBar({ hub, name }: { hub: boolean; name: string }) {
+export function FinanceTopBar({
+  hub,
+  name,
+  helpId,
+  partnerName = '',
+  helpTitleOverride,
+}: {
+  hub: boolean
+  name: string
+  helpId?: FinanceHelpId
+  partnerName?: string
+  helpTitleOverride?: string
+}) {
   const { pathname } = useLocation()
   const gearCurrent = financeGearAriaCurrent(pathname)
 
@@ -20,6 +34,9 @@ export function FinanceTopBar({ hub, name }: { hub: boolean; name: string }) {
       asideGap="4"
       aside={
         <>
+          {helpId ? (
+            <HelpButton helpId={helpId} partnerName={partnerName} titleOverride={helpTitleOverride} />
+          ) : null}
           <NotificationBell />
           <Link
             to="/ajustes"

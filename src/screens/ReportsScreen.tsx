@@ -62,11 +62,14 @@ function tabFromSearch(value: string | null): ReportsTab | null {
 
 export function ReportsScreen({ initialTab = 'mensual' }: { initialTab?: ReportsTab }) {
   const { profile } = useAuth()
+  const { data } = useFinance()
   const { enabled } = useModules()
   const hub = isHubHome(enabled)
   const [params, setParams] = useSearchParams()
   const fromQuery = tabFromSearch(params.get('vista'))
   const [tab, setTab] = useState<ReportsTab>(fromQuery ?? initialTab)
+  const otherId = profile && data ? partnerId(data, profile.id) : null
+  const partnerName = (otherId && data?.names[otherId]) || ''
 
   useEffect(() => {
     const next = tabFromSearch(params.get('vista'))
@@ -85,7 +88,12 @@ export function ReportsScreen({ initialTab = 'mensual' }: { initialTab?: Reports
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile.displayName} />
+      <FinanceTopBar
+        hub={hub}
+        name={profile.displayName}
+        helpId={tab === 'anual' ? 'informes-anual' : 'informes-mensual'}
+        partnerName={partnerName}
+      />
       <FinanceSecondTitle backTo={financeHomeBackTo(hub)} title="Informes" />
 
       <div className="mb-4 grid grid-cols-2 gap-2" role="tablist" aria-label="Vista del informe">

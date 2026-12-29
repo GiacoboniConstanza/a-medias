@@ -177,7 +177,14 @@ export function SalaryScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceTopBar
+        hub={hub}
+        name={profile?.displayName ?? ''}
+        helpId="sueldos"
+        partnerName={
+          (ids.length > 1 && data?.names[ids.find((id) => id !== profile?.id) ?? '']?.trim()) || ''
+        }
+      />
       <FinanceSecondTitle backTo={financeSettingsBackTo()} title="Mi sueldo" />
       <MonthSwitcher />
 

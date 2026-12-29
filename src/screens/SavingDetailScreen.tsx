@@ -81,7 +81,13 @@ export function SavingDetailScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile.displayName} />
+      <FinanceTopBar
+        hub={hub}
+        name={profile.displayName}
+        helpId="ahorro-detalle"
+        partnerName={partnerLabel}
+        helpTitleOverride={saving.name}
+      />
       <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 text-tinta">
         <FinanceSecondTitle
           backTo={savingDetailBackTo()}
