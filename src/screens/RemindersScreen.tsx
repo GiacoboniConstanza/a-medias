@@ -639,6 +639,7 @@ export function RemindersScreen() {
       <ReminderSettingsSheet
         open={settingsOpen}
         prefs={shownPrefs}
+        partnerName={partnerName}
         pushActive={financePushActive(shownPrefs, financeModuleOn)}
         error={message}
         showBudget={hasBudgets}

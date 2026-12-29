@@ -2,7 +2,9 @@
  * Despacha avisos push:
  *  - scheduled_reminders (genéricos, fire_at o recurrente)
  *  - medicamentos: slots sin marcar, agrupados por usuaria+hora (M23), lookback 5 min
- *  - finanzas: diario / vencimientos / silencio vía claim_finance_due_pushes
+ *  - finanzas: diario / vencimientos / silencio / presupuesto vía claim_finance_due_pushes
+ *  - finanzas: gasto compartido + resumen del domingo vía claim_finance_shared_pushes
+ *  - medicamentos stock
  * No filtra por daily_enabled/dues_enabled.
  * POST { action: 'test', endpoint } con Authorization del usuario → aviso de prueba a ese celu (M21).
  */
@@ -35,6 +37,16 @@ type FinancePush = {
   send_key: string
   title: string
   body: string
+  tag: string
+}
+
+type FinanceSharedPush = {
+  user_id: string
+  kind: string
+  send_key: string
+  title: string
+  body: string
+  url: string
   tag: string
 }
 
@@ -294,7 +306,49 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 4) Medicamentos: poco stock / sin unidades (S27), diario 9:00 AR.
+  // 4) Finanzas: gasto compartido + resumen del domingo (title/body/url/tag del claim).
+  // try/catch propio: un fallo no frena stock ni lo ya enviado.
+  let sharedErrorMessage: string | null = null
+  let sharedPushes: FinanceSharedPush[] = []
+  try {
+    const { data: sharedData, error: sharedError } = await admin.rpc('claim_finance_shared_pushes')
+    if (sharedError) {
+      sharedErrorMessage = sharedError.message
+      console.error('claim_finance_shared_pushes', sharedError.message)
+    } else {
+      sharedPushes = (sharedData ?? []) as FinanceSharedPush[]
+    }
+  } catch (caught) {
+    sharedErrorMessage = caught instanceof Error ? caught.message : 'claim_finance_shared_pushes failed'
+    console.error('claim_finance_shared_pushes', sharedErrorMessage)
+  }
+
+  for (const push of sharedPushes) {
+    const { data: subs } = await admin
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth_key')
+      .eq('user_id', push.user_id)
+
+    const payload = JSON.stringify({
+      title: push.title,
+      body: push.body,
+      url: push.url || (push.kind === 'sunday' ? '/informes' : '/movimientos'),
+      module: 'finanzas',
+      tag: push.tag,
+      kind: push.kind,
+    })
+
+    for (const sub of (subs ?? []) as PushRow[]) {
+      const result = await sendToSub(sub, payload)
+      if (result === 'sent') sent += 1
+      else if (result === 'gone') {
+        await admin.from('push_subscriptions').delete().eq('id', sub.id)
+        gone += 1
+      } else failed += 1
+    }
+  }
+
+  // 5) Medicamentos: poco stock / sin unidades (S27), diario 9:00 AR.
   // Si el claim falla, no tapa lo ya enviado: se reporta al final como Finanzas.
   let stockErrorMessage: string | null = null
   let stockPushes: StockPush[] = []
@@ -360,14 +414,16 @@ Deno.serve(async (req) => {
     claimedReminders: (due ?? []).length,
     claimedMedGroups: groups.size,
     claimedFinancePushes: financePushes.length,
+    claimedFinanceSharedPushes: sharedPushes.length,
     claimedStockPushes: stockPushes.length,
     sent,
     gone,
     failed,
   }
   if (financeErrorMessage) summary.financeError = financeErrorMessage
+  if (sharedErrorMessage) summary.financeSharedError = sharedErrorMessage
   if (stockErrorMessage) summary.stockError = stockErrorMessage
-  if (financeErrorMessage || stockErrorMessage) {
+  if (financeErrorMessage || sharedErrorMessage || stockErrorMessage) {
     return json(500, summary)
   }
   return json(200, summary)
