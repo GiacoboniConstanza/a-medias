@@ -1028,6 +1028,7 @@ export type Database = {
           fat_per_100g: number | null
           kcal_per_100g: number | null
           portions: unknown
+          is_favorite: boolean
         },
         {
           id?: string
@@ -1048,6 +1049,7 @@ export type Database = {
           fat_per_100g?: number | null
           kcal_per_100g?: number | null
           portions?: unknown
+          is_favorite?: boolean
         },
         {
           name?: string
@@ -1066,6 +1068,7 @@ export type Database = {
           fat_per_100g?: number | null
           kcal_per_100g?: number | null
           portions?: unknown
+          is_favorite?: boolean
         }
       >
       common_foods: Table<

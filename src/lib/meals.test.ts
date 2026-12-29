@@ -1,22 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import {
   argentinaISO,
+  buildCopiedDayFields,
+  buildCopiedMealFields,
   compositionPhrase,
   compositionShares,
+  copyDayButtonLabel,
+  copyDayToastMessage,
+  copyMealButtonLabel,
+  copyMealToastMessage,
   dayCaloriesLabel,
   dayTotals,
+  defaultCopyDayChip,
   formatAmount,
   fruitScale,
+  groupRecentsByMoment,
   hasCompositionData,
   kcalFromGrams,
+  mealNamesForType,
   mealTypeForContext,
   proteinPercent,
   recentFromMeals,
+  resolveCopyDayIso,
   resolvedKcal,
   roundMacro,
   scaleByQuantity,
   scalePer100,
   shiftArgentinaISO,
+  sortFavoritesByMoment,
   stepQuantity,
 } from './meals.ts'
 
@@ -188,4 +199,89 @@ function recent(name: string, createdAt: string) {
     brand: null,
     createdAt,
   }
+}
+
+describe('copiar comidas: destino y textos (D3, D4)', () => {
+  it('preselecciona Mañana si estás en Hoy, y Hoy si estás en otro día', () => {
+    expect(defaultCopyDayChip('2026-12-28', '2026-12-28')).toBe('manana')
+    expect(defaultCopyDayChip('2026-12-27', '2026-12-28')).toBe('hoy')
+    expect(resolveCopyDayIso('hoy', '2026-12-28')).toBe('2026-12-28')
+    expect(resolveCopyDayIso('manana', '2026-12-28')).toBe('2026-12-29')
+    expect(resolveCopyDayIso('otro', '2026-12-28', '2026-12-30')).toBe('2026-12-30')
+  })
+
+  it('arma etiquetas de botón y toast con el conteo', () => {
+    expect(copyMealButtonLabel('2026-12-28', '2026-12-28')).toBe('Copiar a hoy')
+    expect(copyMealButtonLabel('2026-12-29', '2026-12-28')).toBe('Copiar a mañana')
+    expect(copyMealButtonLabel('2026-12-30', '2026-12-28')).toBe('Copiar al 30 de diciembre')
+    expect(copyDayButtonLabel(5, '2026-12-28', '2026-12-28')).toBe('Copiar 5 comidas a hoy')
+    expect(copyMealToastMessage('Budín de avena', '2026-12-28', '2026-12-28')).toBe(
+      'Copiaste Budín de avena a hoy.',
+    )
+    expect(copyDayToastMessage(5, '2026-12-28', '2026-12-28')).toBe('Copiaste 5 comidas a hoy.')
+    expect(copyDayToastMessage(1, '2026-12-29', '2026-12-28')).toBe('Copiaste 1 comida a mañana.')
+  })
+})
+
+describe('copiar comidas: filas independientes (RC15)', () => {
+  it('copia los valores guardados sin recalcular y permite otro momento', () => {
+    const source = {
+      name: 'Budín de avena',
+      proteinG: 4,
+      carbsG: 28,
+      fatG: 4,
+      kcal: 160,
+      portionLabel: 'porción',
+      portionQty: 1,
+      portionGrams: null,
+      foodSource: 'recipe' as const,
+      foodRef: 'aaaa1111-aaaa-4111-8aaa-aaaaaaaaaaaa',
+      brand: null,
+      mealType: 'desayuno' as const,
+    }
+    expect(buildCopiedMealFields(source, '2026-12-28', 'merienda')).toEqual({
+      ...source,
+      mealType: 'merienda',
+      eatenOn: '2026-12-28',
+    })
+    expect(buildCopiedDayFields([source], '2026-12-29')).toEqual([
+      { ...source, eatenOn: '2026-12-29' },
+    ])
+  })
+})
+
+describe('favoritos y recientes por momento (D8, D9)', () => {
+  it('ordena favoritos: del momento actual primero, luego alfabético', () => {
+    const favorites = [{ name: 'Yogur' }, { name: 'Café' }, { name: 'Arroz' }, { name: 'Pechuga' }]
+    const moment = new Set(['café', 'pechuga'])
+    expect(sortFavoritesByMoment(favorites, moment).map((row) => row.name)).toEqual([
+      'Café',
+      'Pechuga',
+      'Arroz',
+      'Yogur',
+    ])
+  })
+
+  it('agrupa «Para tu momento» por frecuencia y deja el resto en otros', () => {
+    const rows = [
+      recentAt('Ensalada', 'almuerzo', '2026-12-28T14:00:00Z'),
+      recentAt('Ensalada', 'almuerzo', '2026-12-27T14:00:00Z'),
+      recentAt('Arroz', 'almuerzo', '2026-12-28T13:00:00Z'),
+      recentAt('Café', 'desayuno', '2026-12-28T10:00:00Z'),
+      recentAt('Yogur', 'merienda', '2026-12-28T17:00:00Z'),
+      recentAt('Pechuga', 'almuerzo', '2026-12-26T13:00:00Z'),
+    ]
+    const groups = groupRecentsByMoment(rows, 'almuerzo', new Set(['pechuga']))
+    expect(groups.forMoment.map((row) => row.name)).toEqual(['Ensalada', 'Arroz'])
+    expect(groups.others.map((row) => row.name)).toEqual(['Yogur', 'Café'])
+    expect(mealNamesForType(rows, 'almuerzo').has('ensalada')).toBe(true)
+  })
+})
+
+function recentAt(
+  name: string,
+  mealType: 'desayuno' | 'almuerzo' | 'merienda' | 'cena' | 'snack',
+  createdAt: string,
+) {
+  return { ...recent(name, createdAt), mealType }
 }

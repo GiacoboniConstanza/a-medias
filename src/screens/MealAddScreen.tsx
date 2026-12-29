@@ -17,6 +17,7 @@ import {
   loadSavedFoods,
   searchCommonFoods,
   searchRecipes,
+  setSavedFoodFavorite,
   upsertSavedFood,
   type CommonFoodRow,
   type MealRow,
@@ -32,14 +33,19 @@ import {
   OFF_ATTR,
   addedSummaryNames,
   argentinaISO,
+  foodNameKey,
   foodRowSubtitle,
+  groupRecentsByMoment,
   isManualLegacy,
   matchesSearch,
+  mealNamesForType,
   mealTypeForContext,
+  mealTypeMomentLabel,
   parseMacro,
   recentFromMeals,
   roundMacro,
   scalePer100,
+  sortFavoritesByMoment,
   type FoodSource,
   type MealType,
 } from '../lib/meals.ts'
@@ -62,6 +68,7 @@ export function MealAddScreen() {
   const [mealPickerOpen, setMealPickerOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('recientes')
   const [query, setQuery] = useState('')
+  const [recentAll, setRecentAll] = useState<MealRow[]>([])
   const [recent, setRecent] = useState<MealRow[]>([])
   const [saved, setSaved] = useState<SavedFoodRow[]>([])
   const [recipes, setRecipes] = useState<RecipeRow[]>([])
@@ -108,9 +115,10 @@ export function MealAddScreen() {
   useEffect(() => {
     if (!profile) return
     let active = true
-    Promise.all([loadRecentMeals(), loadSavedFoods(), loadRecipes()])
+    Promise.all([loadRecentMeals(120), loadSavedFoods(), loadRecipes()])
       .then(async ([meals, foods, recipeRows]) => {
         if (!active) return
+        setRecentAll(meals)
         setRecent(recentFromMeals(meals))
         setSaved(foods)
         setRecipes(recipeRows)
@@ -185,6 +193,25 @@ export function MealAddScreen() {
         matchesSearch(item.name, query) && !recentKeys.has(item.name.trim().toLocaleLowerCase('es')),
     )
   }, [saved, query, filteredRecent])
+  const favorites = useMemo(() => {
+    const momentKeys = mealNamesForType(recentAll, mealType)
+    return sortFavoritesByMoment(
+      saved.filter((item) => item.isFavorite),
+      momentKeys,
+    )
+  }, [saved, recentAll, mealType])
+  const favoriteKeys = useMemo(
+    () => new Set(favorites.map((item) => foodNameKey(item.name))),
+    [favorites],
+  )
+  const recentGroups = useMemo(
+    () => groupRecentsByMoment(recentAll, mealType, favoriteKeys),
+    [recentAll, mealType, favoriteKeys],
+  )
+  const sortedSaved = useMemo(() => {
+    const momentKeys = mealNamesForType(recentAll, mealType)
+    return sortFavoritesByMoment(saved, momentKeys)
+  }, [saved, recentAll, mealType])
   const searching = query.trim().length > 0
   const recipeResults = searching ? recipeHits : []
   const localEmpty =
@@ -193,6 +220,56 @@ export function MealAddScreen() {
     filteredRecent.length === 0 &&
     filteredSaved.length === 0 &&
     common.length === 0
+
+  function isFavoriteName(name: string) {
+    return favoriteKeys.has(foodNameKey(name))
+  }
+
+  async function toggleFavoriteFromRecent(item: MealRow) {
+    if (!profile || !online) return
+    const key = foodNameKey(item.name)
+    const existing = saved.find((row) => foodNameKey(row.name) === key)
+    try {
+      if (existing) {
+        const updated = await setSavedFoodFavorite(existing.id, !existing.isFavorite)
+        setSaved((current) => current.map((row) => (row.id === updated.id ? updated : row)))
+        return
+      }
+      const created = await upsertSavedFood({
+        ownerId: profile.id,
+        name: item.name,
+        proteinG: item.proteinG,
+        carbsG: item.carbsG,
+        fatG: item.fatG,
+        kcal: item.kcal,
+        portionLabel: item.portionLabel,
+        portionQty: item.portionQty,
+        portionGrams: item.portionGrams,
+        foodSource: item.foodSource,
+        foodRef: item.foodRef,
+        brand: item.brand,
+        isFavorite: true,
+      })
+      setSaved((current) => {
+        const without = current.filter(
+          (row) => row.id !== created.id && foodNameKey(row.name) !== foodNameKey(created.name),
+        )
+        return [...without, created]
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pudimos actualizar el favorito.')
+    }
+  }
+
+  async function toggleFavoriteSaved(item: SavedFoodRow) {
+    if (!online) return
+    try {
+      const updated = await setSavedFoodFavorite(item.id, !item.isFavorite)
+      setSaved((current) => current.map((row) => (row.id === updated.id ? updated : row)))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pudimos actualizar el favorito.')
+    }
+  }
 
   if (!profile) return null
   if (ready && !enabled.includes('comidas')) return <Navigate to="/" replace />
@@ -555,29 +632,110 @@ export function MealAddScreen() {
                 <p className="mb-2 text-sm font-semibold text-muted">
                   Con el + lo sumás con la misma porción de la última vez.
                 </p>
-                <FoodList
-                  inactive={inactive}
-                  items={filteredRecent.map((item) => ({
-                    key: item.id,
-                    name: item.name,
-                    detail: foodRowSubtitle({
-                      label: item.portionLabel,
-                      qty: item.portionQty,
-                      grams: item.portionGrams,
-                      proteinG: item.proteinG,
-                      foodSource: item.foodSource,
-                      manualLegacy: isManualLegacy(item),
-                    }),
-                    onOpen: () => openFromRecent(item),
-                    onQuick: () => void quickAdd(item),
-                  }))}
-                />
+                {favorites.length > 0 ? (
+                  <section className="mb-4">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <h2 className="inline-flex items-center gap-2 text-sm font-bold">
+                        <AppIcon name="star" className="text-mostaza-ink" /> Favoritos
+                      </h2>
+                      <span className="text-sm font-semibold text-muted">Siempre arriba</span>
+                    </div>
+                    <div className="rounded-2xl border-2 border-azul-ink bg-card px-3">
+                      <FoodList
+                        inactive={inactive}
+                        bordered={false}
+                        items={favorites.map((item) => ({
+                          key: item.id,
+                          name: item.name,
+                          detail: foodRowSubtitle({
+                            label: item.portionLabel,
+                            qty: item.portionQty,
+                            grams: item.portionGrams,
+                            proteinG: item.proteinG,
+                            foodSource: item.foodSource,
+                            manualLegacy:
+                              isManualLegacy(item) || item.foodSource === 'manual' || !item.portionLabel,
+                          }),
+                          favorite: true,
+                          onToggleFavorite: () => void toggleFavoriteSaved(item),
+                          onOpen: () => openFromSaved(item),
+                          onQuick: () => void quickAdd(item),
+                        }))}
+                      />
+                    </div>
+                  </section>
+                ) : null}
+                {recentGroups.forMoment.length > 0 ? (
+                  <section className="mb-4">
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <h2 className="inline-flex items-center gap-2 text-sm font-bold">
+                        <AppIcon name="clock" className="text-azul-ink" /> Para tu{' '}
+                        {mealTypeMomentLabel(mealType)}
+                      </h2>
+                      <span className="text-sm font-semibold text-muted">Por horario</span>
+                    </div>
+                    <FoodList
+                      inactive={inactive}
+                      items={recentGroups.forMoment.map((item) => ({
+                        key: item.id,
+                        name: item.name,
+                        detail: foodRowSubtitle({
+                          label: item.portionLabel,
+                          qty: item.portionQty,
+                          grams: item.portionGrams,
+                          proteinG: item.proteinG,
+                          foodSource: item.foodSource,
+                          manualLegacy: isManualLegacy(item),
+                        }),
+                        favorite: false,
+                        onToggleFavorite: () => void toggleFavoriteFromRecent(item),
+                        onOpen: () => openFromRecent(item),
+                        onQuick: () => void quickAdd(item),
+                      }))}
+                    />
+                  </section>
+                ) : null}
+                {recentGroups.others.length > 0 ? (
+                  <section>
+                    {recentGroups.forMoment.length > 0 ? (
+                      <h2 className="mb-1 inline-flex items-center gap-2 text-sm font-bold">
+                        <AppIcon name="clock-rotate-left" /> Otros recientes
+                      </h2>
+                    ) : null}
+                    <FoodList
+                      inactive={inactive}
+                      items={recentGroups.others.map((item) => ({
+                        key: item.id,
+                        name: item.name,
+                        detail: foodRowSubtitle({
+                          label: item.portionLabel,
+                          qty: item.portionQty,
+                          grams: item.portionGrams,
+                          proteinG: item.proteinG,
+                          foodSource: item.foodSource,
+                          manualLegacy: isManualLegacy(item),
+                        }),
+                        favorite: false,
+                        onToggleFavorite: () => void toggleFavoriteFromRecent(item),
+                        onOpen: () => openFromRecent(item),
+                        onQuick: () => void quickAdd(item),
+                      }))}
+                    />
+                  </section>
+                ) : null}
+                {favorites.length === 0 &&
+                recentGroups.forMoment.length === 0 &&
+                recentGroups.others.length === 0 ? (
+                  <p className="py-4 text-center text-sm font-semibold text-muted">
+                    Todavía no anotaste comidas. Buscá arriba o cargá una a mano.
+                  </p>
+                ) : null}
               </>
             ) : (
               <>
                 <FoodList
                   inactive={inactive}
-                  items={saved.map((item) => ({
+                  items={sortedSaved.map((item) => ({
                     key: item.id,
                     name: item.name,
                     detail: foodRowSubtitle({
@@ -588,6 +746,8 @@ export function MealAddScreen() {
                       foodSource: item.foodSource,
                       manualLegacy: isManualLegacy(item) || item.foodSource === 'manual' || !item.portionLabel,
                     }),
+                    favorite: item.isFavorite,
+                    onToggleFavorite: () => void toggleFavoriteSaved(item),
                     onOpen: () => openFromSaved(item),
                   }))}
                 />
@@ -674,33 +834,42 @@ export function MealAddScreen() {
                     <FoodList
                       inactive={inactive}
                       items={[
-                        ...filteredRecent.map((item) => ({
-                          key: item.id,
-                          name: item.name,
-                          detail: foodRowSubtitle({
-                            label: item.portionLabel,
-                            qty: item.portionQty,
-                            grams: item.portionGrams,
-                            proteinG: item.proteinG,
-                            foodSource: item.foodSource,
-                          }),
-                          onOpen: () => openFromRecent(item),
-                          onQuick: () => void quickAdd(item),
-                        })),
-                        ...filteredSaved.map((item) => ({
-                          key: `saved-${item.id}`,
-                          name: item.name,
-                          detail: foodRowSubtitle({
-                            label: item.portionLabel,
-                            qty: item.portionQty,
-                            grams: item.portionGrams,
-                            proteinG: item.proteinG,
-                            foodSource: item.foodSource,
-                            manualLegacy:
-                              isManualLegacy(item) || item.foodSource === 'manual' || !item.portionLabel,
-                          }),
-                          onOpen: () => openFromSaved(item),
-                        })),
+                        ...[...filteredRecent]
+                          .sort((a, b) => Number(isFavoriteName(b.name)) - Number(isFavoriteName(a.name)))
+                          .map((item) => ({
+                            key: item.id,
+                            name: item.name,
+                            detail: foodRowSubtitle({
+                              label: item.portionLabel,
+                              qty: item.portionQty,
+                              grams: item.portionGrams,
+                              proteinG: item.proteinG,
+                              foodSource: item.foodSource,
+                            }),
+                            favorite: isFavoriteName(item.name),
+                            onToggleFavorite: () => void toggleFavoriteFromRecent(item),
+                            onOpen: () => openFromRecent(item),
+                            onQuick: () => void quickAdd(item),
+                          })),
+                        ...filteredSaved
+                          .slice()
+                          .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
+                          .map((item) => ({
+                            key: `saved-${item.id}`,
+                            name: item.name,
+                            detail: foodRowSubtitle({
+                              label: item.portionLabel,
+                              qty: item.portionQty,
+                              grams: item.portionGrams,
+                              proteinG: item.proteinG,
+                              foodSource: item.foodSource,
+                              manualLegacy:
+                                isManualLegacy(item) || item.foodSource === 'manual' || !item.portionLabel,
+                            }),
+                            favorite: item.isFavorite,
+                            onToggleFavorite: () => void toggleFavoriteSaved(item),
+                            onOpen: () => openFromSaved(item),
+                          })),
                       ]}
                     />
                   </section>
@@ -967,13 +1136,17 @@ async function deleteSavedFoodByNameSafe(ownerId: string, name: string) {
 function FoodList({
   items,
   inactive,
+  bordered = true,
 }: {
   inactive: boolean
+  bordered?: boolean
   items: Array<{
     key: string
     name: string
     detail: string
     brand?: string | null
+    favorite?: boolean
+    onToggleFavorite?: () => void
     onOpen: () => void
     onQuick?: () => void
     chevron?: boolean
@@ -981,9 +1154,9 @@ function FoodList({
 }) {
   if (items.length === 0) return null
   return (
-    <ul className="divide-y divide-dashed divide-line">
+    <ul className={bordered ? 'divide-y divide-dashed divide-line' : 'divide-y divide-dashed divide-line'}>
       {items.map((item) => (
-        <li key={item.key} className="flex min-h-[52px] items-center gap-2 py-2">
+        <li key={item.key} className="flex min-h-[52px] items-center gap-1 py-2">
           <button
             type="button"
             disabled={inactive}
@@ -995,13 +1168,27 @@ function FoodList({
             {item.brand ? <span className="block text-sm font-semibold text-muted">{item.brand}</span> : null}
             <span className="block text-sm font-semibold text-muted">{item.detail}</span>
           </button>
+          {item.onToggleFavorite ? (
+            <button
+              type="button"
+              aria-label={item.favorite ? `Quitar ${item.name} de favoritos` : `Fijar ${item.name} en favoritos`}
+              disabled={inactive}
+              onClick={item.onToggleFavorite}
+              className="grid h-11 w-11 place-items-center disabled:opacity-50"
+            >
+              <AppIcon
+                name={item.favorite ? 'star' : 'star-outline'}
+                className={item.favorite ? 'text-mostaza-ink' : 'text-gris'}
+              />
+            </button>
+          ) : null}
           {item.onQuick ? (
             <button
               type="button"
               aria-label={`Sumar ${item.name}`}
               disabled={inactive}
               onClick={item.onQuick}
-              className="grid h-11 w-11 place-items-center rounded-full border-2 border-azul-ink disabled:border-dashed disabled:opacity-50"
+              className="grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-azul-ink bg-card disabled:border-dashed disabled:opacity-50"
             >
               <AppIcon name="plus" />
             </button>

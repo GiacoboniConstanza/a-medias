@@ -1735,6 +1735,7 @@ export type SavedFoodRow = {
   fatPer100: number | null
   kcalPer100: number | null
   portions: FoodPortion[]
+  isFavorite: boolean
 }
 
 export type NutritionGoalsRow = {
@@ -1759,7 +1760,7 @@ const MEAL_SELECT =
   'id, eaten_on, meal_type, name, protein_g, carbs_g, fat_g, kcal, portion_label, portion_qty, portion_grams, food_source, food_ref, brand, created_at'
 
 const SAVED_SELECT =
-  'id, name, protein_g, carbs_g, fat_g, kcal, portion_label, portion_qty, portion_grams, food_source, food_ref, brand, protein_per_100g, carbs_per_100g, fat_per_100g, kcal_per_100g, portions'
+  'id, name, protein_g, carbs_g, fat_g, kcal, portion_label, portion_qty, portion_grams, food_source, food_ref, brand, protein_per_100g, carbs_per_100g, fat_per_100g, kcal_per_100g, portions, is_favorite'
 
 function parsePortions(value: unknown): FoodPortion[] {
   if (!Array.isArray(value)) return []
@@ -1831,6 +1832,7 @@ function savedFromDb(row: {
   fat_per_100g: number | null
   kcal_per_100g: number | null
   portions: unknown
+  is_favorite: boolean
 }): SavedFoodRow {
   return {
     id: row.id,
@@ -1850,6 +1852,7 @@ function savedFromDb(row: {
     fatPer100: asNumber(row.fat_per_100g),
     kcalPer100: asNumber(row.kcal_per_100g),
     portions: parsePortions(row.portions),
+    isFavorite: Boolean(row.is_favorite),
   }
 }
 
@@ -2005,6 +2008,39 @@ export async function deleteMeal(id: string): Promise<void> {
   fail(error)
 }
 
+export async function deleteMeals(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await supabase.from('meals').delete().in('id', ids)
+  fail(error)
+}
+
+export async function createMeals(inputs: MealWriteInput[]): Promise<MealRow[]> {
+  if (inputs.length === 0) return []
+  const { data, error } = await supabase
+    .from('meals')
+    .insert(
+      inputs.map((input) => ({
+        owner_id: input.ownerId,
+        eaten_on: input.eatenOn,
+        meal_type: input.mealType,
+        name: input.name,
+        protein_g: input.proteinG,
+        carbs_g: input.carbsG,
+        fat_g: input.fatG,
+        kcal: input.kcal,
+        portion_label: input.portionLabel,
+        portion_qty: input.portionQty,
+        portion_grams: input.portionGrams,
+        food_source: input.foodSource,
+        food_ref: input.foodRef,
+        brand: input.brand,
+      })),
+    )
+    .select(MEAL_SELECT)
+  fail(error)
+  return (data ?? []).map(mealFromDb)
+}
+
 export type SavedFoodWriteInput = {
   ownerId: string
   name: string
@@ -2023,6 +2059,7 @@ export type SavedFoodWriteInput = {
   fatPer100?: number | null
   kcalPer100?: number | null
   portions?: FoodPortion[]
+  isFavorite?: boolean
 }
 
 export async function upsertSavedFood(input: SavedFoodWriteInput): Promise<SavedFoodRow> {
@@ -2053,6 +2090,7 @@ export async function upsertSavedFood(input: SavedFoodWriteInput): Promise<Saved
         fat_per_100g: input.fatPer100 ?? null,
         kcal_per_100g: input.kcalPer100 ?? null,
         portions: input.portions ?? [],
+        ...(input.isFavorite != null ? { is_favorite: input.isFavorite } : {}),
       })
       .eq('id', existing.data.id)
       .select(SAVED_SELECT)
@@ -2080,7 +2118,19 @@ export async function upsertSavedFood(input: SavedFoodWriteInput): Promise<Saved
       fat_per_100g: input.fatPer100 ?? null,
       kcal_per_100g: input.kcalPer100 ?? null,
       portions: input.portions ?? [],
+      is_favorite: input.isFavorite ?? false,
     })
+    .select(SAVED_SELECT)
+    .single()
+  fail(error)
+  return savedFromDb(data)
+}
+
+export async function setSavedFoodFavorite(id: string, isFavorite: boolean): Promise<SavedFoodRow> {
+  const { data, error } = await supabase
+    .from('saved_foods')
+    .update({ is_favorite: isFavorite })
+    .eq('id', id)
     .select(SAVED_SELECT)
     .single()
   fail(error)
