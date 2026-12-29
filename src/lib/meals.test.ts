@@ -3,6 +3,8 @@ import {
   argentinaISO,
   buildCopiedDayFields,
   buildCopiedMealFields,
+  buildWeekDayBars,
+  closedLoggedIsos,
   compositionPhrase,
   compositionShares,
   copyDayButtonLabel,
@@ -15,6 +17,7 @@ import {
   foodRowSubtitle,
   formatAmount,
   formatPortionGrams,
+  formatWeekRangeLabel,
   fruitScale,
   groupRecentsByMoment,
   hasCompositionData,
@@ -32,6 +35,16 @@ import {
   shiftArgentinaISO,
   sortFavoritesByMoment,
   stepQuantity,
+  topRepeatedMeals,
+  weekBarHeightPx,
+  weekChartMaxScale,
+  weekGoalBand,
+  weekGoalBandLabel,
+  weekGoalLinePx,
+  weekProteinAverage,
+  weekSecondaryTotals,
+  weekWindow,
+  weekWindowTitle,
 } from './meals.ts'
 
 describe('totales del día (R16)', () => {
@@ -327,3 +340,168 @@ function recentAt(
 ) {
   return { ...recent(name, createdAt), mealType }
 }
+
+function weekMeal(
+  eatenOn: string,
+  proteinG: number,
+  extras: Partial<{
+    carbsG: number | null
+    fatG: number | null
+    kcal: number | null
+    name: string
+    foodSource: 'common' | 'recipe' | 'manual' | null
+    createdAt: string
+  }> = {},
+) {
+  return {
+    eatenOn,
+    proteinG,
+    carbsG: extras.carbsG === undefined ? 10 : extras.carbsG,
+    fatG: extras.fatG === undefined ? 2 : extras.fatG,
+    kcal: extras.kcal === undefined ? 4 * proteinG + 40 + 18 : extras.kcal,
+    name: extras.name ?? 'Comida',
+    foodSource: extras.foodSource ?? 'common',
+    createdAt: extras.createdAt ?? `${eatenOn}T12:00:00Z`,
+  }
+}
+
+describe('resumen semanal: ventana y promedio (D2, D3, D9)', () => {
+  it('abre en los últimos 7 días y retrocede de a 7', () => {
+    expect(weekWindow('2026-12-29', 0)).toEqual({ fromISO: '2026-12-23', toISO: '2026-12-29' })
+    expect(weekWindow('2026-12-29', -1)).toEqual({ fromISO: '2026-12-16', toISO: '2026-12-22' })
+    expect(weekWindowTitle(0)).toBe('Últimos 7 días')
+    expect(weekWindowTitle(-1)).toBe('Semana anterior')
+    expect(weekWindowTitle(-3)).toBe('Hace 3 semanas')
+    expect(formatWeekRangeLabel('2026-12-23', '2026-12-29')).toBe('23 al 29 de diciembre')
+  })
+
+  it('promedia solo días cerrados anotados y excluye vacíos y hoy', () => {
+    const today = '2026-12-29'
+    const meals = [
+      weekMeal('2026-12-23', 96),
+      weekMeal('2026-12-24', 84),
+      weekMeal('2026-12-26', 92),
+      weekMeal('2026-12-27', 52),
+      weekMeal('2026-12-28', 106),
+      weekMeal('2026-12-29', 48),
+    ]
+    const bars = buildWeekDayBars(meals, '2026-12-23', '2026-12-29', today, 90)
+    expect(bars.find((d) => d.iso === '2026-12-25')?.status).toBe('empty')
+    expect(bars.find((d) => d.iso === '2026-12-29')?.status).toBe('current')
+    const avg = weekProteinAverage(bars, today)
+    expect(avg).toEqual({ grams: 86, mode: 'average', closedLoggedCount: 5 })
+  })
+
+  it('si solo hoy tiene comidas, muestra el total de hoy en curso', () => {
+    const today = '2026-12-29'
+    const bars = buildWeekDayBars(
+      [weekMeal(today, 48)],
+      '2026-12-23',
+      '2026-12-29',
+      today,
+      90,
+    )
+    expect(weekProteinAverage(bars, today)).toEqual({
+      grams: 48,
+      mode: 'todayOnly',
+      closedLoggedCount: 0,
+    })
+  })
+})
+
+describe('resumen semanal: días en objetivo (D4, D9)', () => {
+  it('cumple con >= sin redondear; hoy debajo no cuenta como por debajo', () => {
+    const today = '2026-12-29'
+    const meals = [
+      weekMeal('2026-12-23', 90),
+      weekMeal('2026-12-24', 89.6),
+      weekMeal('2026-12-26', 100),
+      weekMeal(today, 48),
+    ]
+    const bars = buildWeekDayBars(meals, '2026-12-23', '2026-12-29', today, 90)
+    expect(bars.find((d) => d.iso === '2026-12-23')?.status).toBe('ok')
+    expect(bars.find((d) => d.iso === '2026-12-24')?.status).toBe('low')
+    expect(bars.find((d) => d.iso === today)?.status).toBe('current')
+    const band = weekGoalBand(bars, today, 90)
+    expect(band).toEqual({ onGoal: 2, evaluated: 3, unloggedClosed: 3 })
+    expect(weekGoalBandLabel(band!)).toBe('2 de 3 días en objetivo')
+  })
+
+  it('si hoy ya llegó al objetivo, suma al numerador y al denominador', () => {
+    const today = '2026-12-29'
+    const bars = buildWeekDayBars(
+      [weekMeal('2026-12-28', 80), weekMeal(today, 90)],
+      '2026-12-23',
+      '2026-12-29',
+      today,
+      90,
+    )
+    expect(bars.find((d) => d.iso === today)?.status).toBe('ok')
+    expect(weekGoalBand(bars, today, 90)).toEqual({ onGoal: 1, evaluated: 2, unloggedClosed: 5 })
+    expect(weekGoalBandLabel({ onGoal: 1, evaluated: 1, unloggedClosed: 5 })).toBe(
+      '1 de 1 día en objetivo',
+    )
+  })
+
+  it('escala del gráfico coincide con la fórmula de la spec', () => {
+    expect(weekChartMaxScale(90, 106)).toBe(106)
+    expect(weekGoalLinePx(90, 106)).toBe(95)
+    expect(weekBarHeightPx(96, 106)).toBe(101)
+    expect(weekBarHeightPx(48, 106)).toBe(51)
+  })
+})
+
+describe('resumen semanal: comidas más repetidas (D5)', () => {
+  it('pide mínimo 2, topea en 5 y desempata por proteína total', () => {
+    const meals = [
+      weekMeal('2026-12-23', 5, { name: 'Ensalada mixta con oliva', createdAt: '2026-12-23T12:00:00Z' }),
+      weekMeal('2026-12-24', 5, { name: 'Ensalada mixta con oliva', createdAt: '2026-12-24T12:00:00Z' }),
+      weekMeal('2026-12-26', 5, { name: 'Ensalada mixta con oliva', createdAt: '2026-12-26T12:00:00Z' }),
+      weekMeal('2026-12-23', 4, { name: 'Budín de avena', foodSource: 'recipe', createdAt: '2026-12-23T08:00:00Z' }),
+      weekMeal('2026-12-24', 4, { name: 'Budín de avena', foodSource: 'recipe', createdAt: '2026-12-24T08:00:00Z' }),
+      weekMeal('2026-12-28', 4, { name: 'Budín de avena', foodSource: 'recipe', createdAt: '2026-12-28T08:00:00Z' }),
+      weekMeal('2026-12-27', 38, { name: 'Pechuga a la plancha', createdAt: '2026-12-27T13:00:00Z' }),
+      weekMeal('2026-12-28', 38, { name: 'Pechuga a la plancha', createdAt: '2026-12-28T13:00:00Z' }),
+      weekMeal('2026-12-29', 38, { name: 'Pechuga a la plancha', createdAt: '2026-12-29T13:00:00Z' }),
+      weekMeal('2026-12-29', 38, { name: 'Pechuga a la plancha', createdAt: '2026-12-29T20:00:00Z' }),
+      weekMeal('2026-12-23', 9, { name: 'Yogur natural con fruta' }),
+      weekMeal('2026-12-28', 4, { name: 'Café con leche' }),
+      weekMeal('2026-12-24', 4, { name: 'Café con leche' }),
+      weekMeal('2026-12-26', 4, { name: 'Café con leche' }),
+      weekMeal('2026-12-27', 4, { name: 'Café con leche' }),
+      weekMeal('2026-12-28', 4, { name: 'Café  con  leche' }),
+      weekMeal('2026-12-29', 4, { name: 'Café con leche' }),
+      weekMeal('2026-12-29', 9, { name: 'Yogur natural con fruta' }),
+      weekMeal('2026-12-29', 12, { name: 'Solo una vez' }),
+    ]
+    const top = topRepeatedMeals(meals)
+    expect(top.map((row) => ({ name: row.name, count: row.count, avg: row.avgProtein, recipe: row.isRecipe }))).toEqual([
+      { name: 'Café con leche', count: 6, avg: 4, recipe: false },
+      { name: 'Pechuga a la plancha', count: 4, avg: 38, recipe: false },
+      { name: 'Ensalada mixta con oliva', count: 3, avg: 5, recipe: false },
+      { name: 'Budín de avena', count: 3, avg: 4, recipe: true },
+      { name: 'Yogur natural con fruta', count: 2, avg: 9, recipe: false },
+    ])
+    expect(top.some((row) => row.name === 'Solo una vez')).toBe(false)
+  })
+})
+
+describe('resumen semanal: calorías y composición (D6)', () => {
+  it('promedia calorías de días cerrados anotados y arma la composición', () => {
+    const today = '2026-12-29'
+    const meals = [
+      weekMeal('2026-12-23', 20, { carbsG: 40, fatG: 10, kcal: 330 }),
+      weekMeal('2026-12-24', 20, { carbsG: 40, fatG: 10, kcal: 330 }),
+      weekMeal('2026-12-26', 10, { carbsG: null, fatG: null, kcal: 200 }),
+      weekMeal(today, 15, { carbsG: 20, fatG: 5, kcal: 185 }),
+    ]
+    const bars = buildWeekDayBars(meals, '2026-12-23', '2026-12-29', today, 90)
+    const closed = closedLoggedIsos(bars, today)
+    expect(closed).toEqual(['2026-12-23', '2026-12-24', '2026-12-26'])
+    const secondary = weekSecondaryTotals(meals, closed)
+    expect(secondary?.avgKcal).toBe(Math.round((330 + 330 + 0) / 3))
+    expect(secondary?.incompleteCount).toBe(1)
+    expect(secondary?.phrase).toBeTruthy()
+    expect(secondary?.shares).not.toBeNull()
+  })
+})

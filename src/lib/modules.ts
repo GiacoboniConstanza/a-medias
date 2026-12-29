@@ -67,14 +67,16 @@ export const MEDICATION_TABS: readonly NavItem[] = [
 
 export const MEAL_ROUTES = {
   dia: '/comidas',
+  semana: '/comidas/semana',
   recetas: '/comidas/recetas',
   agregar: '/comidas/agregar',
   recetaNueva: '/comidas/recetas/nueva',
 } as const
 
-/** Pestañas propias de Comidas (RC1): Día · Recetas. */
+/** Pestañas propias de Comidas (RC1 + M8): Día · Semana · Recetas. */
 export const MEAL_TABS: readonly NavItem[] = [
   { to: MEAL_ROUTES.dia, label: 'Día', icon: 'calendar-day', end: true },
+  { to: MEAL_ROUTES.semana, label: 'Semana', icon: 'chart-column' },
   { to: MEAL_ROUTES.recetas, label: 'Recetas', icon: 'book-open' },
 ]
 
@@ -152,17 +154,19 @@ export function navFor(pathname: string, enabled: readonly ModuleId[], from?: st
     pathname === '/compartidos' ||
     pathname === '/prestamos'
   if (!onFinance) {
-    // Comidas: barra propia Día | Recetas (RC1).
+    // Comidas: barra propia Día | Semana | Recetas (RC1 + M8).
     if (pathname.startsWith('/comidas')) {
       const tabs = [...MEAL_TABS]
       const isRecetas =
         pathname === MEAL_ROUTES.recetas || pathname.startsWith(`${MEAL_ROUTES.recetas}/`)
+      const isSemana = pathname === MEAL_ROUTES.semana
       const isAgregar = pathname === MEAL_ROUTES.agregar
       if (isAgregar) {
         const origin =
           from && tabs.some((item) => item.to === from) ? from : MEAL_ROUTES.dia
         return { items: tabs, activeTo: origin }
       }
+      if (isSemana) return { items: tabs, activeTo: MEAL_ROUTES.semana }
       if (isRecetas) return { items: tabs, activeTo: MEAL_ROUTES.recetas }
       return { items: tabs, activeTo: MEAL_ROUTES.dia }
     }

@@ -31,6 +31,9 @@ const MemosScreen = lazy(() =>
 const MealsScreen = lazy(() =>
   import('./screens/MealsScreen.tsx').then((module) => ({ default: module.MealsScreen })),
 )
+const MealsWeekScreen = lazy(() =>
+  import('./screens/MealsWeekScreen.tsx').then((module) => ({ default: module.MealsWeekScreen })),
+)
 const MealAddScreen = lazy(() =>
   import('./screens/MealAddScreen.tsx').then((module) => ({ default: module.MealAddScreen })),
 )
@@ -156,6 +159,7 @@ export function App() {
                 <Route path="modulos" element={<ModulesScreen />} />
                 <Route path="habitos" element={<HabitsScreen />} />
                 <Route path="comidas" element={<MealsScreen />} />
+                <Route path="comidas/semana" element={<MealsWeekScreen />} />
                 <Route path="comidas/agregar" element={<MealAddScreen />} />
                 <Route path="comidas/recetas" element={<RecipesScreen />} />
                 <Route path="comidas/recetas/nueva" element={<RecipeFormScreen />} />
