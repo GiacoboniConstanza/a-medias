@@ -17,6 +17,9 @@ import { sortedTimes, type DailyKind, type ReminderPrefs, DEFAULT_REMINDER_PREFS
 import { supabase } from './supabase.ts'
 import { normalizePlanNote, normalizePlanTag, type PartnerPlanStatus, type PlanItem } from './plans.ts'
 import { parseYearBalance, type YearReport } from './year.ts'
+import type { MonthlySavingGoal, SavingGoalMode } from './saving-goal.ts'
+
+export type { MonthlySavingGoal, SavingGoalMode } from './saving-goal.ts'
 
 export type Category = {
   id: string
@@ -951,6 +954,56 @@ export async function saveReminderPreferences(userId: string, prefs: ReminderPre
     { onConflict: 'user_id' },
   )
   fail(error)
+}
+
+function mapMonthlySavingGoal(row: {
+  user_id: string
+  enabled: boolean
+  mode: string
+  value: number | string
+  updated_at: string
+}): MonthlySavingGoal {
+  const mode: SavingGoalMode = row.mode === 'fixed' ? 'fixed' : 'percent'
+  return {
+    userId: row.user_id,
+    enabled: row.enabled,
+    mode,
+    value: money(row.value),
+    updatedAt: row.updated_at,
+  }
+}
+
+export async function loadMonthlySavingGoal(userId: string): Promise<MonthlySavingGoal | null> {
+  const { data, error } = await supabase
+    .from('monthly_saving_goals')
+    .select('user_id, enabled, mode, value, updated_at')
+    .eq('user_id', userId)
+    .maybeSingle()
+  fail(error)
+  if (!data) return null
+  return mapMonthlySavingGoal(data)
+}
+
+export async function upsertMonthlySavingGoal(
+  userId: string,
+  input: { enabled: boolean; mode: SavingGoalMode; value: number },
+): Promise<MonthlySavingGoal> {
+  const { data, error } = await supabase
+    .from('monthly_saving_goals')
+    .upsert(
+      {
+        user_id: userId,
+        enabled: input.enabled,
+        mode: input.mode,
+        value: input.value,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    )
+    .select('user_id, enabled, mode, value, updated_at')
+    .single()
+  fail(error)
+  return mapMonthlySavingGoal(data)
 }
 
 export type BudgetCap = {

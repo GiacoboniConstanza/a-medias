@@ -1,32 +1,61 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { EstrellaGouache } from '../components/Adornos.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
 import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
+import { MonthlySavingGoalCard } from '../components/MonthlySavingGoalCard.tsx'
 import { NewSavingSheet } from '../components/NewSavingSheet.tsx'
+import { SavingGoalSheet } from '../components/SavingGoalSheet.tsx'
 import { Button, Toast } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
-import { setSavingArchived, type SavingItem, type SavingMove } from '../lib/api.ts'
+import { useMonth } from '../context/MonthProvider.tsx'
+import {
+  loadMonthlySavingGoal,
+  setSavingArchived,
+  type MonthlySavingGoal,
+  type SavingItem,
+  type SavingMove,
+} from '../lib/api.ts'
 import { partnerId } from '../lib/derive.ts'
-import { formatMoney } from '../lib/format.ts'
+import { formatMoney, normalizeMoney } from '../lib/format.ts'
 import { goalStatusLine } from '../lib/goal.ts'
 import { isHubHome } from '../lib/modules.ts'
 import { savingBalances } from '../lib/saving-balance.ts'
+import { savingGoalStatus } from '../lib/saving-goal.ts'
 import { activeSavings, archivedSavings, groupSavings, savingPercent } from '../lib/savings.ts'
+import { effectiveSalary } from '../lib/salary.ts'
 
 export function SavingsScreen() {
   const { profile } = useAuth()
   const { data, loading, error, refresh } = useFinance()
   const { enabled } = useModules()
+  const { month } = useMonth()
   const location = useLocation()
   const hub = isHubHome(enabled)
   const [toast, setToast] = useState('')
   const [newOpen, setNewOpen] = useState(false)
+  const [goalOpen, setGoalOpen] = useState(false)
+  const [goal, setGoal] = useState<MonthlySavingGoal | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!profile) return
+    let activeLoad = true
+    loadMonthlySavingGoal(profile.id)
+      .then((row) => {
+        if (activeLoad) setGoal(row)
+      })
+      .catch(() => {
+        if (activeLoad) setGoal(null)
+      })
+    return () => {
+      activeLoad = false
+    }
+  }, [profile, data])
 
   if (!profile) return null
   if (loading && !data) {
@@ -46,6 +75,14 @@ export function SavingsScreen() {
   const archived = archivedSavings(data.savings)
   const { shared, own } = groupSavings(active)
   const movesBySaving = indexMoves(data.savingMoves)
+  const baseSalary = effectiveSalary(data.salaryHistory, month)
+  const mySavingMoves = data.savingMoves.filter(
+    (row) => row.userId === meId && row.period.slice(0, 7) === month.slice(0, 7),
+  )
+  const savedIn = mySavingMoves.filter((row) => row.kind === 'aporte').reduce((sum, row) => sum + row.amount, 0)
+  const savedOut = mySavingMoves.filter((row) => row.kind === 'retiro').reduce((sum, row) => sum + row.amount, 0)
+  const savedThisMonth = normalizeMoney(savedIn - savedOut)
+  const goalStatus = savingGoalStatus(goal, baseSalary, savedThisMonth)
 
   async function restore(id: string) {
     setBusyId(id)
@@ -64,8 +101,12 @@ export function SavingsScreen() {
     <>
       <Header hub={hub} name={profile.displayName} />
 
+      <div className="mb-4">
+        <MonthlySavingGoalCard status={goalStatus} onOpen={() => setGoalOpen(true)} />
+      </div>
+
       {active.length === 0 ? (
-        <section className="mx-auto mt-10 max-w-sm rounded-2xl border-2 border-azul-ink bg-tarjeta p-6 text-center">
+        <section className="mx-auto mt-6 max-w-sm rounded-2xl border-2 border-azul-ink bg-tarjeta p-6 text-center">
           <EstrellaGouache width={56} height={52} className="mx-auto" />
           <h2 className="mt-3 font-display text-lg font-semibold text-tinta">Todavía no hay ahorros</h2>
           <p className="mt-1 text-sm font-semibold text-gris">
@@ -147,6 +188,17 @@ export function SavingsScreen() {
           await refresh()
           setToast('Ahorro creado')
           setNewOpen(false)
+        }}
+      />
+      <SavingGoalSheet
+        open={goalOpen}
+        onClose={() => setGoalOpen(false)}
+        userId={meId}
+        goal={goal}
+        baseSalary={baseSalary}
+        onSaved={async (saved) => {
+          setGoal(saved)
+          setToast(saved.enabled ? 'Meta guardada' : 'Meta desactivada')
         }}
       />
     </>

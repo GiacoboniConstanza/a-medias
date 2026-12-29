@@ -3,9 +3,15 @@
 export const FINANCE_SETTINGS_ROWS = [
   { to: '/reparto', label: 'Reparto', icon: 'scale-balanced' as const },
   { to: '/sueldo', label: 'Sueldos', icon: 'building' as const },
+  {
+    id: 'meta-ahorro',
+    label: 'Meta de ahorro',
+    icon: 'bullseye' as const,
+    action: 'saving-goal' as const,
+  },
   { to: '/ajustes/categorias', label: 'Categorías', icon: 'tag' as const },
   { to: '/reparto/ayuda', label: 'Cómo funciona', icon: 'circle-info' as const },
-]
+] as const
 
 /** Lead del topbar de Finanzas: casita+Finanzas en hub, saludo si no. */
 export function financeTopBarLead(hub: boolean): 'crumb' | 'greeting' {

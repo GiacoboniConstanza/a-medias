@@ -49,15 +49,20 @@ describe('segundo nivel', () => {
 })
 
 describe('Ajustes · Cómo funciona', () => {
-  it('incluye la fila que lleva a la ayuda', () => {
+  it('incluye la fila que lleva a la ayuda y la meta de ahorro', () => {
     const help = FINANCE_SETTINGS_ROWS.find((row) => row.label === 'Cómo funciona')
     expect(help).toEqual({ to: '/reparto/ayuda', label: 'Cómo funciona', icon: 'circle-info' })
-    expect(FINANCE_SETTINGS_ROWS.map((row) => row.to)).toEqual([
-      '/reparto',
-      '/sueldo',
-      '/ajustes/categorias',
-      '/reparto/ayuda',
-    ])
+    expect(FINANCE_SETTINGS_ROWS.find((row) => 'action' in row && row.action === 'saving-goal')).toEqual({
+      id: 'meta-ahorro',
+      label: 'Meta de ahorro',
+      icon: 'bullseye',
+      action: 'saving-goal',
+    })
+    expect(
+      FINANCE_SETTINGS_ROWS.filter((row): row is Extract<(typeof FINANCE_SETTINGS_ROWS)[number], { to: string }> =>
+        'to' in row,
+      ).map((row) => row.to),
+    ).toEqual(['/reparto', '/sueldo', '/ajustes/categorias', '/reparto/ayuda'])
   })
 })
 
