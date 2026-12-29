@@ -81,16 +81,20 @@ describe('menú según la pantalla', () => {
     expect(nav.items[0]?.label).toBe('Inicio')
   })
 
-  it('Comidas usa barra propia Día | Recetas (RC1)', () => {
+  it('Comidas usa barra propia Día | Semana | Recetas (RC1 + M8)', () => {
     const enabled = ['finanzas', 'comidas'] as const
     const dia = navFor('/comidas', [...enabled])
-    expect(dia.items.map((item) => item.label)).toEqual(['Día', 'Recetas'])
+    expect(dia.items.map((item) => item.label)).toEqual(['Día', 'Semana', 'Recetas'])
     expect(dia.activeTo).toBe('/comidas')
+    expect(navFor('/comidas/semana', [...enabled]).activeTo).toBe('/comidas/semana')
     expect(navFor('/comidas/recetas', [...enabled]).activeTo).toBe('/comidas/recetas')
     expect(navFor('/comidas/recetas/nueva', [...enabled]).activeTo).toBe('/comidas/recetas')
     expect(navFor('/comidas/recetas/abc', [...enabled]).activeTo).toBe('/comidas/recetas')
     expect(navFor('/comidas/agregar', [...enabled], '/comidas/recetas').activeTo).toBe(
       '/comidas/recetas',
+    )
+    expect(navFor('/comidas/agregar', [...enabled], '/comidas/semana').activeTo).toBe(
+      '/comidas/semana',
     )
     expect(navFor('/comidas/agregar', [...enabled]).activeTo).toBe('/comidas')
   })

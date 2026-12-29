@@ -1885,6 +1885,19 @@ export async function loadMealsForDay(eatenOn: string): Promise<MealRow[]> {
   return (data ?? []).map(mealFromDb)
 }
 
+/** M8: comidas del usuario en un rango inclusive (RLS: solo las propias). */
+export async function loadMealsForRange(fromISO: string, toISO: string): Promise<MealRow[]> {
+  const { data, error } = await supabase
+    .from('meals')
+    .select(MEAL_SELECT)
+    .gte('eaten_on', fromISO)
+    .lte('eaten_on', toISO)
+    .order('eaten_on')
+    .order('created_at')
+  fail(error)
+  return (data ?? []).map(mealFromDb)
+}
+
 export async function loadRecentMeals(limit = 60): Promise<MealRow[]> {
   const { data, error } = await supabase
     .from('meals')

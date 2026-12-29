@@ -169,6 +169,101 @@ input {
     var(--color-comp-grasas-fondo);
 }
 
+/* Comidas M8: gráfico de barras del resumen semanal */
+.sem-plot {
+  height: 112px;
+}
+
+.sem-goal-dash {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2px dashed var(--color-azul-ink);
+}
+
+.sem-bar {
+  width: 26px;
+  flex: none;
+  border-radius: 7px 7px 0 0;
+  border: 1.5px solid var(--color-tinta);
+  border-bottom: 0;
+}
+
+.sem-bar.ok {
+  background: var(--color-rosa);
+}
+
+.sem-bar.low {
+  background: var(--color-rosa-claro);
+}
+
+.sem-bar.current {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-azul-claro) 0 4px,
+    var(--color-tarjeta) 4px 8px
+  );
+  border: 1.5px dashed var(--color-azul-ink);
+  border-bottom: 0;
+}
+
+.sem-bar.empty {
+  background: transparent;
+  border: 1.5px dashed var(--color-gris);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+.sem-legend {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: space-between;
+  column-gap: 16px;
+  row-gap: 6px;
+  padding-right: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-gris);
+}
+
+.sem-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.sem-sw {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid var(--color-tinta);
+  flex: none;
+}
+
+.sem-sw.ok {
+  background: var(--color-rosa);
+}
+
+.sem-sw.low {
+  background: var(--color-rosa-claro);
+}
+
+.sem-sw.cur {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-azul-claro) 0 3px,
+    var(--color-tarjeta) 3px 6px
+  );
+  border: 1.5px dashed var(--color-azul-ink);
+}
+
+.sem-sw.empty {
+  background: transparent;
+  border: 1.5px dashed var(--color-gris);
+}
+
 .scallop-b {
   position: relative;
 }

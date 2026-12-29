@@ -707,3 +707,342 @@ export function countMealsByType(
   }
   return counts
 }
+
+/** M8: altura fija del área de barras del resumen semanal. */
+export const WEEK_CHART_PLOT_H = 112
+
+export type WeekDayBarStatus = 'ok' | 'low' | 'current' | 'empty'
+
+export type WeekDayBar = {
+  iso: string
+  label: string
+  isToday: boolean
+  logged: boolean
+  protein: number
+  status: WeekDayBarStatus
+  heightPx: number
+  valueLabel: string
+}
+
+export type WeekProteinSummary = {
+  /** Promedio redondeado, o el total de hoy si es el único día con comidas. */
+  grams: number
+  mode: 'average' | 'todayOnly'
+  closedLoggedCount: number
+}
+
+export type WeekGoalBand = {
+  onGoal: number
+  evaluated: number
+  unloggedClosed: number
+}
+
+export type RepeatedMealRow = {
+  name: string
+  count: number
+  avgProtein: number
+  isRecipe: boolean
+}
+
+export type WeekSecondaryTotals = {
+  avgKcal: number
+  shares: CompositionShares | null
+  phrase: string
+  incompleteCount: number
+}
+
+/** Clave de agrupación de comidas repetidas (D5). */
+export function repeatedMealKey(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** Ventana de 7 días: `weekOffset` 0 = hasta hoy; negativo = semanas hacia atrás. */
+export function weekWindow(todayISO: string, weekOffset: number): { fromISO: string; toISO: string } {
+  const endDelta = weekOffset * 7
+  const toISO = shiftArgentinaISO(todayISO, endDelta)
+  const fromISO = shiftArgentinaISO(toISO, -6)
+  return { fromISO, toISO }
+}
+
+export function weekWindowTitle(weekOffset: number): string {
+  if (weekOffset === 0) return 'Últimos 7 días'
+  if (weekOffset === -1) return 'Semana anterior'
+  return `Hace ${Math.abs(weekOffset)} semanas`
+}
+
+/** Rango legible: «23 al 29 de diciembre», «28 de nov al 4 de dic», «28 de dic al 3 de ene». */
+export function formatWeekRangeLabel(fromISO: string, toISO: string): string {
+  const from = partsFromISO(fromISO)
+  const to = partsFromISO(toISO)
+  if (from.year === to.year && from.month === to.month) {
+    return `${from.day} al ${to.day} de ${monthShortOrLong(to.month, false)}`
+  }
+  return `${from.day} de ${monthShortOrLong(from.month, true)} al ${to.day} de ${monthShortOrLong(to.month, true)}`
+}
+
+function partsFromISO(iso: string): { year: number; month: number; day: number } {
+  const [year, month, day] = iso.split('-').map(Number)
+  return { year, month, day }
+}
+
+function monthShortOrLong(month: number, short: boolean): string {
+  const date = new Date(Date.UTC(2024, month - 1, 15, 15))
+  const label = new Intl.DateTimeFormat('es-AR', {
+    timeZone: ARGENTINA,
+    month: short ? 'short' : 'long',
+  }).format(date)
+  return label.replace(/\.$/, '').toLowerCase()
+}
+
+/** Rótulo corto del día de la semana; «Hoy» si coincide con todayISO. */
+export function weekDayLabel(iso: string, todayISO: string): string {
+  if (iso === todayISO) return 'Hoy'
+  const [year, month, day] = iso.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day, 15))
+  const raw = new Intl.DateTimeFormat('es-AR', {
+    timeZone: ARGENTINA,
+    weekday: 'short',
+  }).format(date)
+  const cleaned = raw.replace(/\.$/, '')
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+}
+
+export function listWeekDates(fromISO: string, toISO: string): string[] {
+  const dates: string[] = []
+  let cursor = fromISO
+  while (cursor <= toISO) {
+    dates.push(cursor)
+    cursor = shiftArgentinaISO(cursor, 1)
+  }
+  return dates
+}
+
+export function weekChartMaxScale(goal: number | null, maxLoggedProtein: number): number {
+  if (goal != null && goal > 0) return Math.max(goal * 1.15, maxLoggedProtein, 1)
+  return Math.max(maxLoggedProtein, 1)
+}
+
+export function weekBarHeightPx(grams: number, maxScale: number): number {
+  if (grams <= 0 || maxScale <= 0) return 0
+  return Math.round((grams / maxScale) * WEEK_CHART_PLOT_H)
+}
+
+export function weekGoalLinePx(goal: number, maxScale: number): number {
+  return Math.round((goal / maxScale) * WEEK_CHART_PLOT_H)
+}
+
+/**
+ * Barras de los 7 días (D3, D4, D8, D9).
+ * Hoy con comidas y debajo del objetivo → «current»; si ya llegó → «ok».
+ * Sin comidas → «empty». Sin objetivo, días anotados cerrados van en «ok» (rosa).
+ */
+export function buildWeekDayBars(
+  meals: readonly (MacroInput & { eatenOn: string })[],
+  fromISO: string,
+  toISO: string,
+  todayISO: string,
+  goal: number | null,
+): WeekDayBar[] {
+  const byDay = new Map<string, MacroInput[]>()
+  for (const meal of meals) {
+    const list = byDay.get(meal.eatenOn) ?? []
+    list.push(meal)
+    byDay.set(meal.eatenOn, list)
+  }
+
+  const dates = listWeekDates(fromISO, toISO)
+  const proteinByDay = dates.map((iso) => {
+    const dayMeals = byDay.get(iso) ?? []
+    return {
+      iso,
+      logged: dayMeals.length > 0,
+      protein: dayMeals.length > 0 ? dayTotals(dayMeals).protein : 0,
+    }
+  })
+  const maxLogged = Math.max(0, ...proteinByDay.filter((d) => d.logged).map((d) => d.protein))
+  const maxScale = weekChartMaxScale(goal, maxLogged)
+  const hasGoal = goal != null && goal > 0
+
+  return proteinByDay.map((day) => {
+    const isToday = day.iso === todayISO
+    const label = weekDayLabel(day.iso, todayISO)
+    if (!day.logged) {
+      return {
+        iso: day.iso,
+        label,
+        isToday,
+        logged: false,
+        protein: 0,
+        status: 'empty' as const,
+        heightPx: 14,
+        valueLabel: '—',
+      }
+    }
+    let status: WeekDayBarStatus
+    if (isToday && hasGoal && day.protein < (goal as number)) {
+      status = 'current'
+    } else if (hasGoal && day.protein >= (goal as number)) {
+      status = 'ok'
+    } else if (hasGoal) {
+      status = 'low'
+    } else {
+      status = 'ok'
+    }
+    return {
+      iso: day.iso,
+      label,
+      isToday,
+      logged: true,
+      protein: day.protein,
+      status,
+      heightPx: weekBarHeightPx(day.protein, maxScale),
+      valueLabel: formatAmount(day.protein),
+    }
+  })
+}
+
+/** Promedio de proteína: solo días cerrados anotados; hoy no entra salvo que sea el único día con comidas (D3, D9). */
+export function weekProteinAverage(
+  bars: readonly WeekDayBar[],
+  todayISO: string,
+): WeekProteinSummary | null {
+  const closedLogged = bars.filter((day) => day.logged && day.iso !== todayISO)
+  const todayBar = bars.find((day) => day.iso === todayISO && day.logged)
+  if (closedLogged.length === 0) {
+    if (!todayBar) return null
+    return { grams: Math.round(todayBar.protein), mode: 'todayOnly', closedLoggedCount: 0 }
+  }
+  const sum = closedLogged.reduce((acc, day) => acc + day.protein, 0)
+  return {
+    grams: Math.round(sum / closedLogged.length),
+    mode: 'average',
+    closedLoggedCount: closedLogged.length,
+  }
+}
+
+/**
+ * Días en objetivo (D4, D9): comparación exacta `protein >= goal` sin redondear.
+ * Hoy debajo del objetivo no suma al denominador; si ya llegó, sí.
+ */
+export function weekGoalBand(bars: readonly WeekDayBar[], todayISO: string, goal: number | null): WeekGoalBand | null {
+  if (goal == null || goal <= 0) return null
+  let onGoal = 0
+  let evaluated = 0
+  let unloggedClosed = 0
+  for (const day of bars) {
+    const isToday = day.iso === todayISO
+    if (!day.logged) {
+      if (!isToday) unloggedClosed += 1
+      continue
+    }
+    if (isToday) {
+      if (day.protein >= goal) {
+        onGoal += 1
+        evaluated += 1
+      }
+      continue
+    }
+    evaluated += 1
+    if (day.protein >= goal) onGoal += 1
+  }
+  return { onGoal, evaluated, unloggedClosed }
+}
+
+export function weekGoalBandLabel(band: WeekGoalBand): string {
+  if (band.evaluated === 1) return `${band.onGoal} de 1 día en objetivo`
+  return `${band.onGoal} de ${band.evaluated} días en objetivo`
+}
+
+/** Top 5 comidas con al menos 2 apariciones; desempate por proteína total y fecha más reciente (D5). */
+export function topRepeatedMeals(
+  meals: readonly {
+    name: string
+    proteinG: number | null
+    foodSource?: FoodSource | null
+    createdAt?: string
+  }[],
+  limit = 5,
+): RepeatedMealRow[] {
+  type Acc = {
+    name: string
+    count: number
+    proteinSum: number
+    isRecipe: boolean
+    lastAt: string
+  }
+  const byKey = new Map<string, Acc>()
+  for (const meal of meals) {
+    const key = repeatedMealKey(meal.name)
+    if (!key) continue
+    const prev = byKey.get(key)
+    const protein = meal.proteinG ?? 0
+    const at = meal.createdAt ?? ''
+    if (!prev) {
+      byKey.set(key, {
+        name: meal.name.trim(),
+        count: 1,
+        proteinSum: protein,
+        isRecipe: meal.foodSource === 'recipe',
+        lastAt: at,
+      })
+      continue
+    }
+    prev.count += 1
+    prev.proteinSum += protein
+    if (at >= prev.lastAt) {
+      prev.name = meal.name.trim()
+      prev.isRecipe = meal.foodSource === 'recipe'
+      prev.lastAt = at
+    }
+  }
+  return [...byKey.values()]
+    .filter((row) => row.count >= 2)
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        b.proteinSum - a.proteinSum ||
+        b.lastAt.localeCompare(a.lastAt) ||
+        a.name.localeCompare(b.name, 'es'),
+    )
+    .slice(0, limit)
+    .map((row) => ({
+      name: row.name,
+      count: row.count,
+      avgProtein: Math.round(row.proteinSum / row.count),
+      isRecipe: row.isRecipe,
+    }))
+}
+
+/**
+ * Calorías promedio y composición de la semana (D6): solo días cerrados anotados.
+ * Misma regla de incompletos que `dayTotals` / pantalla del día.
+ */
+export function weekSecondaryTotals(
+  meals: readonly (MacroInput & { eatenOn: string })[],
+  closedLoggedIsos: readonly string[],
+): WeekSecondaryTotals | null {
+  if (closedLoggedIsos.length === 0) return null
+  const isoSet = new Set(closedLoggedIsos)
+  const weekMeals = meals.filter((meal) => isoSet.has(meal.eatenOn))
+  if (weekMeals.length === 0) return null
+
+  let kcalSum = 0
+  let incompleteCount = 0
+  for (const iso of closedLoggedIsos) {
+    const dayMeals = weekMeals.filter((meal) => meal.eatenOn === iso)
+    const totals = dayTotals(dayMeals)
+    kcalSum += totals.kcal
+    incompleteCount += totals.incompleteCount
+  }
+  const shares = compositionShares(weekMeals)
+  return {
+    avgKcal: Math.round(kcalSum / closedLoggedIsos.length),
+    shares,
+    phrase: compositionPhrase(shares),
+    incompleteCount,
+  }
+}
+
+export function closedLoggedIsos(bars: readonly WeekDayBar[], todayISO: string): string[] {
+  return bars.filter((day) => day.logged && day.iso !== todayISO).map((day) => day.iso)
+}
