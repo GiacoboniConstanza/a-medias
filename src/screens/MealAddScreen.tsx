@@ -35,6 +35,7 @@ import {
   argentinaISO,
   foodNameKey,
   foodRowSubtitle,
+  formatAmount,
   groupRecentsByMoment,
   isManualLegacy,
   matchesSearch,
@@ -42,6 +43,7 @@ import {
   mealTypeForContext,
   mealTypeMomentLabel,
   parseMacro,
+  portionDisplay,
   recentFromMeals,
   roundMacro,
   scalePer100,
@@ -899,8 +901,10 @@ export function MealAddScreen() {
                         key: item.id,
                         name: item.name.replace(/ \(ejemplo\)$/i, ''),
                         detail: portion
-                          ? `1 ${portion.label.toLowerCase()}${portion.grams ? ` (${portion.grams} g)` : ''} · ${
-                              macros?.proteinG != null ? `${macros.proteinG} g de proteína` : 'sin proteína'
+                          ? `${portionDisplay({ label: portion.label, grams: portion.grams })}${
+                              macros?.proteinG != null
+                                ? ` · ${formatAmount(macros.proteinG)} g de proteína`
+                                : ' · sin proteína'
                             }`
                           : 'Sin porción',
                         onOpen: () => openFromCommon(item),
