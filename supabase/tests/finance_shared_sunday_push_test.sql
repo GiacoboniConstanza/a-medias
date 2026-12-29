@@ -5,20 +5,20 @@ select plan(20);
 insert into auth.users (id, email, raw_user_meta_data)
 values
   (
-    's1000001-0001-4001-8001-000000000001',
+    'e1000001-0001-4001-8001-000000000001',
     'shared-push-coty@example.test',
     '{"display_name":"Coty"}'::jsonb
   ),
   (
-    's1000002-0002-4002-8002-000000000002',
+    'e1000002-0002-4002-8002-000000000002',
     'shared-push-maru@example.test',
     '{"display_name":"Maru"}'::jsonb
   );
 
-select set_config('request.jwt.claim.sub', 's1000001-0001-4001-8001-000000000001', true);
+select set_config('request.jwt.claim.sub', 'e1000001-0001-4001-8001-000000000001', true);
 select set_config(
   'request.jwt.claims',
-  '{"sub":"s1000001-0001-4001-8001-000000000001","role":"authenticated"}',
+  '{"sub":"e1000001-0001-4001-8001-000000000001","role":"authenticated"}',
   true
 );
 set local role authenticated;
@@ -28,13 +28,13 @@ insert into public.reminder_preferences (
   user_id, enabled, first_time, second_time, ask_times, due_lead_days,
   notify_shared, sunday_summary, silence_enabled, push_enabled
 ) values (
-  's1000001-0001-4001-8001-000000000001',
+  'e1000001-0001-4001-8001-000000000001',
   true, '14:00', '21:30', array['14:00','21:30']::time[],
   2, true, false, true, true
 );
 
 insert into public.module_notification_prefs (user_id, module, enabled)
-values ('s1000001-0001-4001-8001-000000000001', 'finanzas', true);
+values ('e1000001-0001-4001-8001-000000000001', 'finanzas', true);
 
 reset role;
 
@@ -43,14 +43,14 @@ select set_config(
   (
     select h.invite_code from public.households as h
     join public.profiles as p on p.household_id = h.id
-    where p.id = 's1000001-0001-4001-8001-000000000001'
+    where p.id = 'e1000001-0001-4001-8001-000000000001'
   ),
   true
 );
-select set_config('request.jwt.claim.sub', 's1000002-0002-4002-8002-000000000002', true);
+select set_config('request.jwt.claim.sub', 'e1000002-0002-4002-8002-000000000002', true);
 select set_config(
   'request.jwt.claims',
-  '{"sub":"s1000002-0002-4002-8002-000000000002","role":"authenticated"}',
+  '{"sub":"e1000002-0002-4002-8002-000000000002","role":"authenticated"}',
   true
 );
 set local role authenticated;
@@ -60,13 +60,13 @@ insert into public.reminder_preferences (
   user_id, enabled, first_time, second_time, ask_times, due_lead_days,
   notify_shared, sunday_summary, silence_enabled, push_enabled
 ) values (
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   true, '14:00', '21:30', array['14:00','21:30']::time[],
   2, true, false, true, true
 );
 
 insert into public.module_notification_prefs (user_id, module, enabled)
-values ('s1000002-0002-4002-8002-000000000002', 'finanzas', true);
+values ('e1000002-0002-4002-8002-000000000002', 'finanzas', true);
 
 reset role;
 
@@ -74,7 +74,7 @@ select set_config(
   'test.hid',
   (
     select household_id::text from public.profiles
-    where id = 's1000001-0001-4001-8001-000000000001'
+    where id = 'e1000001-0001-4001-8001-000000000001'
   ),
   true
 );
@@ -97,10 +97,10 @@ select set_config('test.at', '2026-12-29 17:00:00+00', true);
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values (
-  's2000001-0001-4001-8001-000000000001',
+  'e2000001-0001-4001-8001-000000000001',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Verdura',
   2000,
@@ -114,7 +114,7 @@ select is(
   (
     select title
     from public.claim_finance_shared_pushes(current_setting('test.at')::timestamptz)
-    where kind = 'shared' and user_id = 's1000001-0001-4001-8001-000000000001'
+    where kind = 'shared' and user_id = 'e1000001-0001-4001-8001-000000000001'
   ),
   'Maru cargó un gasto compartido',
   '1 gasto compartido → título singular a Coty'
@@ -132,16 +132,16 @@ select is(
 
 -- 2) Dos gastos de Maru → agrupados
 delete from public.finance_push_sends where kind = 'shared';
-delete from public.expenses where id = 's2000001-0001-4001-8001-000000000001';
+delete from public.expenses where id = 'e2000001-0001-4001-8001-000000000001';
 
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values
   (
-    's2000002-0002-4002-8002-000000000002',
+    'e2000002-0002-4002-8002-000000000002',
     current_setting('test.hid')::uuid,
-    's1000002-0002-4002-8002-000000000002',
-    's1000002-0002-4002-8002-000000000002',
+    'e1000002-0002-4002-8002-000000000002',
+    'e1000002-0002-4002-8002-000000000002',
     current_setting('test.cat')::uuid,
     'Pan',
     1000,
@@ -151,10 +151,10 @@ insert into public.expenses (
     current_setting('test.at')::timestamptz - interval '20 minutes'
   ),
   (
-    's2000003-0003-4003-8003-000000000003',
+    'e2000003-0003-4003-8003-000000000003',
     current_setting('test.hid')::uuid,
-    's1000002-0002-4002-8002-000000000002',
-    's1000002-0002-4002-8002-000000000002',
+    'e1000002-0002-4002-8002-000000000002',
+    'e1000002-0002-4002-8002-000000000002',
     current_setting('test.cat')::uuid,
     'Leche',
     1500,
@@ -169,7 +169,7 @@ select is(
     select title
     from public.claim_finance_shared_pushes(current_setting('test.at')::timestamptz)
     where kind = 'shared'
-      and user_id = 's1000001-0001-4001-8001-000000000001'
+      and user_id = 'e1000001-0001-4001-8001-000000000001'
   ),
   'Maru cargó 2 gastos compartidos',
   'varios gastos del mismo cargador → agrupados'
@@ -180,26 +180,26 @@ select is(
     select send_key
     from public.finance_push_sends
     where kind = 'shared'
-      and user_id = 's1000001-0001-4001-8001-000000000001'
+      and user_id = 'e1000001-0001-4001-8001-000000000001'
   ),
-  's2000003-0003-4003-8003-000000000003',
+  'e2000003-0003-4003-8003-000000000003',
   'send_key = id del último gasto del grupo'
 );
 
 -- 3) Ventana de 10 minutos
 delete from public.finance_push_sends where kind = 'shared';
 delete from public.expenses where id in (
-  's2000002-0002-4002-8002-000000000002',
-  's2000003-0003-4003-8003-000000000003'
+  'e2000002-0002-4002-8002-000000000002',
+  'e2000003-0003-4003-8003-000000000003'
 );
 
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values (
-  's2000004-0004-4004-8004-000000000004',
+  'e2000004-0004-4004-8004-000000000004',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Reciente',
   800,
@@ -220,16 +220,16 @@ select is(
 );
 
 -- 4) Horario silencioso 22:00–09:00 AR
-delete from public.expenses where id = 's2000004-0004-4004-8004-000000000004';
+delete from public.expenses where id = 'e2000004-0004-4004-8004-000000000004';
 select set_config('test.quiet', '2026-12-30 02:30:00+00', true);
 
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values (
-  's2000005-0005-4005-8005-000000000005',
+  'e2000005-0005-4005-8005-000000000005',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Noche',
   900,
@@ -255,7 +255,7 @@ select is(
     select title
     from public.claim_finance_shared_pushes(current_setting('test.morning')::timestamptz)
     where kind = 'shared'
-      and user_id = 's1000001-0001-4001-8001-000000000001'
+      and user_id = 'e1000001-0001-4001-8001-000000000001'
   ),
   'Maru cargó un gasto compartido',
   'después de las 09:00 AR sale lo pendiente del silencio'
@@ -263,16 +263,16 @@ select is(
 
 -- 5) Privado excluido
 delete from public.finance_push_sends where kind = 'shared';
-delete from public.expenses where id = 's2000005-0005-4005-8005-000000000005';
+delete from public.expenses where id = 'e2000005-0005-4005-8005-000000000005';
 select set_config('test.at', '2026-12-29 17:00:00+00', true);
 
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values (
-  's2000006-0006-4006-8006-000000000006',
+  'e2000006-0006-4006-8006-000000000006',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Privado Maru',
   700,
@@ -293,17 +293,17 @@ select is(
 );
 
 -- 6) paid_from_bag excluido
-delete from public.expenses where id = 's2000006-0006-4006-8006-000000000006';
+delete from public.expenses where id = 'e2000006-0006-4006-8006-000000000006';
 select set_config('app.bag_write', 'on', true);
 
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period,
   is_shared, paid_from_bag, created_at
 ) values (
-  's2000007-0007-4007-8007-000000000007',
+  'e2000007-0007-4007-8007-000000000007',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Desde bolsa',
   600,
@@ -327,15 +327,15 @@ select is(
 );
 
 -- 7) Destinatario correcto
-delete from public.expenses where id = 's2000007-0007-4007-8007-000000000007';
+delete from public.expenses where id = 'e2000007-0007-4007-8007-000000000007';
 
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values (
-  's2000008-0008-4008-8008-000000000008',
+  'e2000008-0008-4008-8008-000000000008',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Para Coty',
   1100,
@@ -350,7 +350,7 @@ select is(
     select count(*)::integer
     from public.claim_finance_shared_pushes(current_setting('test.at')::timestamptz)
     where kind = 'shared'
-      and user_id = 's1000002-0002-4002-8002-000000000002'
+      and user_id = 'e1000002-0002-4002-8002-000000000002'
   ),
   0,
   'quien cargó no recibe el aviso'
@@ -361,26 +361,26 @@ select is(
     select user_id::text
     from public.finance_push_sends
     where kind = 'shared'
-      and send_key = 's2000008-0008-4008-8008-000000000008'
+      and send_key = 'e2000008-0008-4008-8008-000000000008'
   ),
-  's1000001-0001-4001-8001-000000000001',
+  'e1000001-0001-4001-8001-000000000001',
   'destinatario = la otra del hogar'
 );
 
 -- 8) prefs / módulo apagados
 delete from public.finance_push_sends where kind = 'shared';
-delete from public.expenses where id = 's2000008-0008-4008-8008-000000000008';
+delete from public.expenses where id = 'e2000008-0008-4008-8008-000000000008';
 update public.reminder_preferences
 set notify_shared = false
-where user_id = 's1000001-0001-4001-8001-000000000001';
+where user_id = 'e1000001-0001-4001-8001-000000000001';
 
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values (
-  's2000009-0009-4009-8009-000000000009',
+  'e2000009-0009-4009-8009-000000000009',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Sin aviso',
   1200,
@@ -402,10 +402,10 @@ select is(
 
 update public.reminder_preferences
 set notify_shared = true
-where user_id = 's1000001-0001-4001-8001-000000000001';
+where user_id = 'e1000001-0001-4001-8001-000000000001';
 update public.module_notification_prefs
 set enabled = false
-where user_id = 's1000001-0001-4001-8001-000000000001' and module = 'finanzas';
+where user_id = 'e1000001-0001-4001-8001-000000000001' and module = 'finanzas';
 
 select is(
   (
@@ -419,17 +419,17 @@ select is(
 
 update public.module_notification_prefs
 set enabled = true
-where user_id = 's1000001-0001-4001-8001-000000000001' and module = 'finanzas';
-delete from public.expenses where id = 's2000009-0009-4009-8009-000000000009';
+where user_id = 'e1000001-0001-4001-8001-000000000001' and module = 'finanzas';
+delete from public.expenses where id = 'e2000009-0009-4009-8009-000000000009';
 
 -- 9) Sin ráfaga retroactiva (>24 h)
 insert into public.expenses (
   id, household_id, owner_id, payer_id, category_id, title, amount, spent_on, period, is_shared, created_at
 ) values (
-  's2000010-0010-4010-8010-000000000010',
+  'e2000010-0010-4010-8010-000000000010',
   current_setting('test.hid')::uuid,
-  's1000002-0002-4002-8002-000000000002',
-  's1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
+  'e1000002-0002-4002-8002-000000000002',
   current_setting('test.cat')::uuid,
   'Viejo',
   1300,
@@ -449,7 +449,7 @@ select is(
   'gasto de hace >24 h no dispara ráfaga'
 );
 
-delete from public.expenses where id = 's2000010-0010-4010-8010-000000000010';
+delete from public.expenses where id = 'e2000010-0010-4010-8010-000000000010';
 
 -- 10) Domingo: solo con opt-in y una vez
 -- Domingo 27/12/2026 20:02 AR = 27/12/2026 23:02 UTC
@@ -467,14 +467,14 @@ select is(
 
 update public.reminder_preferences
 set sunday_summary = true
-where user_id = 's1000001-0001-4001-8001-000000000001';
+where user_id = 'e1000001-0001-4001-8001-000000000001';
 
 select is(
   (
     select title
     from public.claim_finance_shared_pushes(current_setting('test.sunday')::timestamptz)
     where kind = 'sunday'
-      and user_id = 's1000001-0001-4001-8001-000000000001'
+      and user_id = 'e1000001-0001-4001-8001-000000000001'
   ),
   'Tu semana en Finanzas',
   'domingo 20:00 con opt-in → resumen'
@@ -485,7 +485,7 @@ select is(
     select count(*)::integer
     from public.claim_finance_shared_pushes(current_setting('test.sunday')::timestamptz)
     where kind = 'sunday'
-      and user_id = 's1000001-0001-4001-8001-000000000001'
+      and user_id = 'e1000001-0001-4001-8001-000000000001'
   ),
   0,
   'domingo no se duplica el mismo día'
