@@ -45,7 +45,7 @@ export default defineConfig({
         },
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,wasm}'],
         importScripts: ['push-handler.js', 'share-handler.js'],
       },
     }),
@@ -59,6 +59,9 @@ export default defineConfig({
           if (id.includes('node_modules/@supabase/')) return 'supabase'
           if (id.includes('node_modules/@fortawesome/')) return 'icons'
           if (id.includes('node_modules/pdfjs-dist/')) return 'pdfjs'
+          if (id.includes('node_modules/barcode-detector/') || id.includes('node_modules/zxing-wasm/')) {
+            return 'barcode'
+          }
         },
       },
     },

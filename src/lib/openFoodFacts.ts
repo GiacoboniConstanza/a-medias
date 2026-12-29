@@ -1,11 +1,21 @@
 import type { FoodPortion, MacroInput } from './meals.ts'
 import { portionDisplay, roundMacro, scalePer100 } from './meals.ts'
 
-/** Cliente mínimo de Open Food Facts (R5, R12, R13, R14). Sin escáner (R23). */
+/** Cliente mínimo de Open Food Facts (R5, R12, R13, R14) y consulta por código (issue #13). */
 
 export const OFF_USER_AGENT = 'AMedias/1.0 (https://github.com/GiacoboniConstanza/a-medias; comidas@example.test)'
 
 const OFF_SEARCH_URL = 'https://world.openfoodfacts.org/cgi/search.pl'
+const OFF_PRODUCT_URL = 'https://world.openfoodfacts.org/api/v2/product'
+const OFF_PRODUCT_FIELDS = [
+  'code',
+  'product_name',
+  'product_name_es',
+  'brands',
+  'serving_size',
+  'serving_quantity',
+  'nutriments',
+].join(',')
 
 export type OffProduct = {
   code: string
@@ -21,6 +31,11 @@ export type OffProduct = {
 
 export type OffSearchResult =
   | { ok: true; products: OffProduct[] }
+  | { ok: false; error: 'timeout' | 'network' | 'http' }
+
+export type OffProductLookupResult =
+  | { ok: true; product: OffProduct }
+  | { ok: true; product: null }
   | { ok: false; error: 'timeout' | 'network' | 'http' }
 
 type OffRawProduct = {
@@ -127,33 +142,39 @@ export function macrosFromOff(product: OffProduct, grams: number): MacroInput {
   )
 }
 
+function withTimeout(
+  opts: { signal?: AbortSignal; timeoutMs?: number },
+): { signal: AbortSignal; cleanup: () => void; wasExternalAbort: () => boolean } {
+  const timeoutMs = opts.timeoutMs ?? 8000
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const onAbort = () => controller.abort()
+  opts.signal?.addEventListener('abort', onAbort)
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer)
+      opts.signal?.removeEventListener('abort', onAbort)
+    },
+    wasExternalAbort: () => Boolean(opts.signal?.aborted),
+  }
+}
+
 export async function searchOpenFoodFacts(
   query: string,
   opts: { signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<OffSearchResult> {
   const trimmed = query.trim()
   if (!trimmed) return { ok: true, products: [] }
-  const timeoutMs = opts.timeoutMs ?? 8000
   const params = new URLSearchParams({
     search_terms: trimmed,
     search_simple: '1',
     action: 'process',
     json: '1',
     page_size: '24',
-    fields: [
-      'code',
-      'product_name',
-      'product_name_es',
-      'brands',
-      'serving_size',
-      'serving_quantity',
-      'nutriments',
-    ].join(','),
+    fields: OFF_PRODUCT_FIELDS,
   })
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  const onAbort = () => controller.abort()
-  opts.signal?.addEventListener('abort', onAbort)
+  const { signal, cleanup, wasExternalAbort } = withTimeout(opts)
   try {
     const response = await fetch(`${OFF_SEARCH_URL}?${params.toString()}`, {
       method: 'GET',
@@ -161,7 +182,7 @@ export async function searchOpenFoodFacts(
         'User-Agent': OFF_USER_AGENT,
         Accept: 'application/json',
       },
-      signal: controller.signal,
+      signal,
     })
     if (!response.ok) return { ok: false, error: 'http' }
     const data = (await response.json()) as { products?: OffRawProduct[] }
@@ -171,11 +192,46 @@ export async function searchOpenFoodFacts(
     return { ok: true, products }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      return { ok: false, error: opts.signal?.aborted ? 'network' : 'timeout' }
+      return { ok: false, error: wasExternalAbort() ? 'network' : 'timeout' }
     }
     return { ok: false, error: 'network' }
   } finally {
-    clearTimeout(timer)
-    opts.signal?.removeEventListener('abort', onAbort)
+    cleanup()
+  }
+}
+
+/** Consulta un producto por código exacto. HTTP 404 / status 0 → no encontrado (no error). */
+export async function fetchOpenFoodFactsProduct(
+  code: string,
+  opts: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<OffProductLookupResult> {
+  const trimmed = code.trim()
+  if (!trimmed) return { ok: true, product: null }
+  const { signal, cleanup, wasExternalAbort } = withTimeout(opts)
+  try {
+    const response = await fetch(
+      `${OFF_PRODUCT_URL}/${encodeURIComponent(trimmed)}.json?fields=${OFF_PRODUCT_FIELDS}`,
+      {
+        method: 'GET',
+        headers: {
+          'User-Agent': OFF_USER_AGENT,
+          Accept: 'application/json',
+        },
+        signal,
+      },
+    )
+    if (response.status === 404) return { ok: true, product: null }
+    if (!response.ok) return { ok: false, error: 'http' }
+    const data = (await response.json()) as { status?: number; product?: OffRawProduct }
+    if (data.status === 0 || !data.product) return { ok: true, product: null }
+    const product = mapOffProduct(data.product)
+    return { ok: true, product }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      return { ok: false, error: wasExternalAbort() ? 'network' : 'timeout' }
+    }
+    return { ok: false, error: 'network' }
+  } finally {
+    cleanup()
   }
 }

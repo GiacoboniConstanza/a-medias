@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useOutletContext } from 'react-router'
 import type { AppChromeContext } from '../components/AppShell.tsx'
 import { AppIcon } from '../components/AppIcon.tsx'
+import { BarcodeScanButton, BarcodeScannerFlow } from '../components/BarcodeScanner.tsx'
 import { MealPortionSheet, type PortionDraft } from '../components/MealPortionSheet.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { Button, Chip, Toast, inputClass } from '../components/ui.tsx'
@@ -84,10 +85,12 @@ export function MealAddScreen() {
   const [recipeQty, setRecipeQty] = useState(1)
   const [sheetMode, setSheetMode] = useState<'add' | 'saved'>('add')
   const [manualOpen, setManualOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const [added, setAdded] = useState<MealRow[]>([])
   const [toast, setToast] = useState<{ message: string; undo?: () => Promise<void> } | null>(null)
   const [keyboardCompact, setKeyboardCompact] = useState(false)
   const [error, setError] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setHideChrome(true)
@@ -590,6 +593,7 @@ export function MealAddScreen() {
         <label className="relative mb-3 block">
           <AppIcon name="magnifying-glass" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
+            ref={searchRef}
             value={query}
             disabled={inactive}
             onChange={(event) => {
@@ -616,7 +620,9 @@ export function MealAddScreen() {
             >
               <AppIcon name="xmark" />
             </button>
-          ) : null}
+          ) : (
+            <BarcodeScanButton disabled={inactive} onClick={() => setScanOpen(true)} />
+          )}
         </label>
 
         {!searching ? (
@@ -1127,6 +1133,22 @@ export function MealAddScreen() {
           await saveDraft(next, saveInMine)
           setManualOpen(false)
         }}
+      />
+
+      <BarcodeScannerFlow
+        open={scanOpen}
+        online={online}
+        onClose={() => setScanOpen(false)}
+        onProduct={(product) => openFromOff(product)}
+        onSearchByName={() => {
+          window.setTimeout(() => searchRef.current?.focus(), 50)
+        }}
+        onManual={() => setManualOpen(true)}
+        onNewRecipe={() =>
+          navigate(MEAL_ROUTES.recetaNueva, {
+            state: { fromAdd: true, eatenOn, mealType },
+          })
+        }
       />
     </div>
   )

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import type { AppChromeContext } from '../components/AppShell.tsx'
 import { AppIcon } from '../components/AppIcon.tsx'
+import { BarcodeScanButton, BarcodeScannerFlow } from '../components/BarcodeScanner.tsx'
 import { CompositionBar, CompositionLegendShort } from '../components/CompositionBar.tsx'
 import { ConfirmSheet } from '../components/ConfirmSheet.tsx'
 import { Sheet } from '../components/Sheet.tsx'
@@ -104,6 +105,9 @@ export function RecipeFormScreen() {
   const [offProducts, setOffProducts] = useState<OffProduct[]>([])
   const [offStatus, setOffStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [manualOpen, setManualOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
+  const ingredientSearchRef = useRef<HTMLInputElement>(null)
   const [manualName, setManualName] = useState('')
   const [manualGrams, setManualGrams] = useState('100')
   const [manualProtein, setManualProtein] = useState('')
@@ -118,6 +122,17 @@ export function RecipeFormScreen() {
     setHideChrome(true)
     return () => setHideChrome(false)
   }, [setHideChrome])
+
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
 
   useEffect(() => {
     if (!profile?.householdId) return
@@ -621,8 +636,10 @@ export function RecipeFormScreen() {
         <label className="relative mb-3 block">
           <AppIcon name="magnifying-glass" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
-            className={`${inputClass} border-2 border-azul-ink bg-card pl-10 pr-12`}
+            ref={ingredientSearchRef}
+            className={`${inputClass} border-2 border-azul-ink bg-card pl-10 pr-12 disabled:border-dashed disabled:bg-fondo-desactivado`}
             value={query}
+            disabled={!online}
             onChange={(event) => {
               setQuery(event.target.value)
               setOffStatus('idle')
@@ -637,6 +654,18 @@ export function RecipeFormScreen() {
             placeholder="Buscá un ingrediente"
             autoFocus
           />
+          {query ? (
+            <button
+              type="button"
+              aria-label="Borrar búsqueda"
+              onClick={() => setQuery('')}
+              className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center"
+            >
+              <AppIcon name="xmark" />
+            </button>
+          ) : (
+            <BarcodeScanButton disabled={!online} onClick={() => setScanOpen(true)} />
+          )}
         </label>
         {common.length > 0 ? (
           <section className="mb-4">
@@ -988,6 +1017,44 @@ export function RecipeFormScreen() {
           {toast.message}
         </Toast>
       ) : null}
+
+      <BarcodeScannerFlow
+        open={scanOpen}
+        online={online}
+        onClose={() => setScanOpen(false)}
+        onProduct={(product) =>
+          openGrams({
+            name: product.name,
+            foodSource: 'off',
+            foodRef: product.code,
+            brand: product.brand,
+            per100: {
+              protein: product.proteinPer100,
+              carbs: product.carbsPer100,
+              fat: product.fatPer100,
+              kcal: product.kcalPer100,
+            },
+            absolute: null,
+            absoluteBaseGrams: null,
+            attribution: OFF_ATTR,
+            originLabel: product.brand
+              ? `${product.brand} · Open Food Facts`
+              : 'Open Food Facts',
+          })
+        }
+        onSearchByName={() => {
+          setPickOpen(true)
+          window.setTimeout(() => ingredientSearchRef.current?.focus(), 50)
+        }}
+        onManual={() => {
+          setManualName(query.trim())
+          setManualGrams('100')
+          setManualProtein('')
+          setManualCarbs('')
+          setManualFat('')
+          setManualOpen(true)
+        }}
+      />
     </div>
   )
 }
