@@ -3,6 +3,7 @@ import { faStar as faStarOutline } from '@fortawesome/free-regular-svg-icons'
 import {
   faAppleWhole,
   faBagShopping,
+  faBarcode,
   faBasketShopping,
   faBell,
   faBoxArchive,
@@ -59,6 +60,7 @@ import {
   faHeart,
   faHouse,
   faHouseCircleCheck,
+  faKeyboard,
   faLaptop,
   faLightbulb,
   faList,
@@ -140,6 +142,7 @@ export const ICON_CHOICES: { name: string; label: string }[] = [
 
 const ICONS: Record<string, IconDefinition> = {
   'bag-shopping': faBagShopping,
+  barcode: faBarcode,
   bell: faBell,
   'box-archive': faBoxArchive,
   'box-open': faBoxOpen,
@@ -197,6 +200,7 @@ const ICONS: Record<string, IconDefinition> = {
   heart: faHeart,
   house: faHouse,
   'house-circle-check': faHouseCircleCheck,
+  keyboard: faKeyboard,
   laptop: faLaptop,
   lightbulb: faLightbulb,
   list: faList,

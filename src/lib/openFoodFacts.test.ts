@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { mapOffProduct, macrosFromOff, offRowMeta } from './openFoodFacts.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fetchOpenFoodFactsProduct, mapOffProduct, macrosFromOff, offRowMeta } from './openFoodFacts.ts'
 
 describe('Open Food Facts mapping (R12–R14)', () => {
   it('arma porción del paquete y macros cada 100 g', () => {
@@ -46,5 +46,100 @@ describe('Open Food Facts mapping (R12–R14)', () => {
       nutriments: { proteins_100g: 6, carbohydrates_100g: 10, fat_100g: 1 },
     })
     expect(offRowMeta(gramsOnly!).detail).toBe('Solo en gramos · 6 g cada 100 g')
+  })
+})
+
+describe('fetchOpenFoodFactsProduct (issue #13)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('mapea HTTP 404 a no encontrado', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('Not Found', { status: 404 })),
+    )
+    await expect(fetchOpenFoodFactsProduct('7790000000010')).resolves.toEqual({
+      ok: true,
+      product: null,
+    })
+  })
+
+  it('mapea status 0 a no encontrado', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ status: 0, status_verbose: 'product not found' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    )
+    await expect(fetchOpenFoodFactsProduct('7790000000010')).resolves.toEqual({
+      ok: true,
+      product: null,
+    })
+  })
+
+  it('devuelve el producto cuando OFF responde ok', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              status: 1,
+              product: {
+                code: '7790895000997',
+                product_name: 'Yogur ejemplo',
+                brands: 'Marca',
+                serving_quantity: 120,
+                nutriments: {
+                  proteins_100g: 4,
+                  carbohydrates_100g: 6,
+                  fat_100g: 3,
+                  'energy-kcal_100g': 70,
+                },
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      ),
+    )
+    const result = await fetchOpenFoodFactsProduct('7790895000997')
+    expect(result).toMatchObject({
+      ok: true,
+      product: {
+        code: '7790895000997',
+        name: 'Yogur ejemplo',
+        brand: 'Marca',
+      },
+    })
+  })
+
+  it('trata fallo de red como error (no como no encontrado)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    await expect(fetchOpenFoodFactsProduct('7790895000997')).resolves.toEqual({
+      ok: false,
+      error: 'network',
+    })
+  })
+
+  it('trata HTTP 500 como error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('boom', { status: 500 })),
+    )
+    await expect(fetchOpenFoodFactsProduct('7790895000997')).resolves.toEqual({
+      ok: false,
+      error: 'http',
+    })
   })
 })
