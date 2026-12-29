@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AppIcon } from './AppIcon.tsx'
 import { FixedExpenseFormFields } from './FixedExpenseFormFields.tsx'
+import { HelpButton } from './HelpButton.tsx'
+import { partnerId } from '../lib/derive.ts'
 import { Button, ErrorText } from './ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
@@ -44,6 +46,8 @@ export function FixedExpenseCreatePanel({
   const { profile } = useAuth()
   const { month } = useMonth()
   const { data, refresh } = useFinance()
+  const otherId = profile && data ? partnerId(data, profile.id) : null
+  const partnerName = (otherId && data?.names[otherId]) || ''
   const [itemTitle, setItemTitle] = useState('')
   const [icon, setIcon] = useState(kind === 'installments' ? 'calendar-days' : 'house')
   const [digits, setDigits] = useState('')
@@ -266,7 +270,15 @@ export function FixedExpenseCreatePanel({
           >
             <AppIcon name="chevron-left" />
           </button>
-          {stepBadge ? <p className="text-sm font-semibold text-tinta">{stepBadge}</p> : null}
+          <div className="flex items-center gap-1.5 -mr-2.5">
+            {stepBadge ? <p className="text-sm font-semibold text-tinta">{stepBadge}</p> : null}
+            <HelpButton
+              helpId="cargar-paso2"
+              partnerName={partnerName}
+              titleOverride={title}
+              movementType={kind === 'installments' ? 'cuotas' : 'fijo'}
+            />
+          </div>
         </div>
         <h1 className="font-display text-[34px] font-semibold text-tinta">{title}</h1>
       </section>

@@ -248,7 +248,7 @@ export function PlansScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} helpId="planes" partnerName={partnerName} />
       <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 text-tinta">
         <FinanceSecondTitle backTo={backTo} title="Planes" className="pt-2.5" />
       </section>

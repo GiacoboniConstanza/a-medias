@@ -4,6 +4,7 @@ import { AppIcon } from '../components/AppIcon.tsx'
 import { Plantita } from '../components/Adornos.tsx'
 import { BudgetCard } from '../components/BudgetCard.tsx'
 import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
+import { HelpButton } from '../components/HelpButton.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
 import { PartnerMemos } from '../components/PartnerMemos.tsx'
 import { SaldoSheet } from '../components/SaldoSheet.tsx'
@@ -133,7 +134,10 @@ export function HomeScreen() {
       <div className="space-y-4">
         <section className="scallop-b -mx-4 bg-azul px-4 pb-4 pt-2">
           <FinanceTopBar hub={hub} name={profile.displayName} />
-          <h1 className="font-display text-[34px] font-semibold text-tinta">Resumen</h1>
+          <div className="flex items-center gap-1">
+            <h1 className="font-display text-[34px] font-semibold text-tinta">Resumen</h1>
+            <HelpButton helpId="resumen" partnerName="" />
+          </div>
           <MonthSwitcher />
         </section>
         <div className="h-40 animate-pulse rounded-2xl bg-tarjeta" aria-busy="true" />
@@ -189,7 +193,10 @@ export function HomeScreen() {
     <>
       <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 pt-2 text-tinta">
         <FinanceTopBar hub={hub} name={profile.displayName} />
-        <h1 className="font-display text-[34px] font-semibold text-tinta">Resumen</h1>
+        <div className="flex items-center gap-1">
+          <h1 className="font-display text-[34px] font-semibold text-tinta">Resumen</h1>
+          <HelpButton helpId="resumen" partnerName={partnerName} />
+        </div>
         <MonthSwitcher />
 
         {otherId ? (

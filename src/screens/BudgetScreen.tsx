@@ -180,7 +180,7 @@ export function BudgetScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} helpId="presupuesto" partnerName={partnerName} />
       <section className="scallop-b -mx-4 mb-4 bg-azul px-4 pb-4 text-tinta">
         <FinanceSecondTitle backTo={backTo} title="Tus topes" className="pt-2.5" />
         <p className="mt-1 text-sm font-semibold text-tinta">Se repiten todos los meses hasta que los cambies.</p>

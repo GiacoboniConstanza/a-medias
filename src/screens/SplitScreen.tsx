@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
 import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
@@ -161,26 +160,21 @@ export function SplitScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceTopBar
+        hub={hub}
+        name={profile?.displayName ?? ''}
+        helpId="reparto"
+        partnerName={(otherId && data?.names[otherId]) || ''}
+      />
       <FinanceSecondTitle
         backTo={backTo}
         title="Reparto"
         truncate
         aside={
-          <>
-            <span className="inline-flex h-7 items-center gap-1 rounded-full bg-azul-claro px-2.5 text-sm font-bold text-azul-ink">
-              <AppIcon name="user-group" className="text-xs" />
-              Las dos
-            </span>
-            <Link
-              to="/reparto/ayuda"
-              state={{ from: '/reparto' }}
-              aria-label="¿Cómo funciona el reparto?"
-              className="grid h-11 w-11 place-items-center text-tinta"
-            >
-              <AppIcon name="circle-info" />
-            </Link>
-          </>
+          <span className="inline-flex h-7 items-center gap-1 rounded-full bg-azul-claro px-2.5 text-sm font-bold text-azul-ink">
+            <AppIcon name="user-group" className="text-xs" />
+            Las dos
+          </span>
         }
       />
 

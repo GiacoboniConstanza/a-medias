@@ -123,7 +123,7 @@ export function CategoriesScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} helpId="categorias" />
       <FinanceSecondTitle backTo={financeSettingsBackTo()} title="Categorías" />
       <Button type="button" variant="alt" className="mt-2" onClick={openNew}>
         <span className="inline-flex items-center gap-2">

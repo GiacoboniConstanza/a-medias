@@ -44,7 +44,7 @@ describe('segundo nivel', () => {
   it('Gastos fijos: un solo h1 (mes sin heading) y destinos de detalle/comparar', () => {
     expect(REMINDERS_MONTH_AS_HEADING).toBe(false)
     expect(savingDetailBackTo()).toBe('/ahorros')
-    expect(compareMonthsBackTo()).toBe('/mi-anio')
+    expect(compareMonthsBackTo()).toBe('/informes?vista=anual')
   })
 })
 

@@ -2,8 +2,12 @@ import { useMemo } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { FixedExpenseCreatePanel } from '../components/FixedExpenseCreatePanel.tsx'
+import { HelpButton } from '../components/HelpButton.tsx'
 import { MovementForm, type MovementPrefill, type MovementType } from '../components/MovementForm.tsx'
 import { PlanItemCreatePanel } from '../components/PlanItemCreatePanel.tsx'
+import { useFinance } from '../context/FinanceProvider.tsx'
+import { useAuth } from '../context/AuthProvider.tsx'
+import { partnerId } from '../lib/derive.ts'
 import {
   CARGA_GRUPOS,
   CARGA_TIPOS,
@@ -161,6 +165,10 @@ function CargaStep1({
   onPick: (tipo: CargaTipo) => void
 }) {
   const last = readLastCargaTipo()
+  const { profile } = useAuth()
+  const { data } = useFinance()
+  const otherId = profile && data ? partnerId(data, profile.id) : null
+  const partnerName = (otherId && data?.names[otherId]) || ''
 
   return (
     <div className="min-h-dvh bg-crema">
@@ -174,7 +182,10 @@ function CargaStep1({
           >
             <AppIcon name="chevron-left" />
           </button>
-          <p className="text-sm font-semibold text-tinta">1 de 2</p>
+          <div className="flex items-center gap-1.5 -mr-2.5">
+            <p className="text-sm font-semibold text-tinta">1 de 2</p>
+            <HelpButton helpId="cargar-paso1" partnerName={partnerName} />
+          </div>
         </div>
         <h1 className="font-display text-[34px] font-semibold text-tinta">Cargar</h1>
       </section>

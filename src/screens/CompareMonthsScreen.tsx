@@ -128,7 +128,7 @@ export function CompareMonthsScreen() {
 
   return (
     <>
-      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} />
+      <FinanceTopBar hub={hub} name={profile?.displayName ?? ''} helpId="comparar-meses" />
       <FinanceSecondTitle
         backTo={compareMonthsBackTo()}
         title="Comparar meses"

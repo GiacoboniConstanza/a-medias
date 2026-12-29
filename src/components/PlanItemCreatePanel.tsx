@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppIcon } from './AppIcon.tsx'
+import { HelpButton } from './HelpButton.tsx'
 import { PlanItemFormFields, type PlanItemDraft } from './PlanItemFormFields.tsx'
+import { partnerId } from '../lib/derive.ts'
 import { Button, ErrorText } from './ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
@@ -30,7 +32,9 @@ export function PlanItemCreatePanel({
   chrome?: boolean
 }) {
   const { profile } = useAuth()
-  const { refresh } = useFinance()
+  const { data, refresh } = useFinance()
+  const otherId = profile && data ? partnerId(data, profile.id) : null
+  const partnerName = (otherId && data?.names[otherId]) || ''
   const [draft, setDraft] = useState<PlanItemDraft>(emptyDraft)
   const [tags, setTags] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -162,7 +166,15 @@ export function PlanItemCreatePanel({
           >
             <AppIcon name="chevron-left" />
           </button>
-          {stepBadge ? <p className="text-sm font-semibold text-tinta">{stepBadge}</p> : null}
+          <div className="flex items-center gap-1.5 -mr-2.5">
+            {stepBadge ? <p className="text-sm font-semibold text-tinta">{stepBadge}</p> : null}
+            <HelpButton
+              helpId="cargar-paso2"
+              partnerName={partnerName}
+              titleOverride={title}
+              movementType="plan"
+            />
+          </div>
         </div>
         <h1 className="font-display text-[34px] font-semibold text-tinta">{title}</h1>
       </section>

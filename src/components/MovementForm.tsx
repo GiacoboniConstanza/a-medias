@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Link, useLocation, useNavigate } from 'react-router'
 import { AppIcon } from './AppIcon.tsx'
 import { Plantita } from './Adornos.tsx'
+import { HelpButton } from './HelpButton.tsx'
 import { IconPicker } from './IconPicker.tsx'
 import { amountFromDigits } from '../lib/format.ts'
 import { MoneyField } from './MoneyField.tsx'
@@ -961,7 +962,15 @@ function MovementFormBody({
             >
               <AppIcon name="chevron-left" />
             </button>
-            {stepBadge ? <p className="text-sm font-semibold text-tinta">{stepBadge}</p> : null}
+            <div className="flex items-center gap-1.5 -mr-2.5">
+              {stepBadge ? <p className="text-sm font-semibold text-tinta">{stepBadge}</p> : null}
+              <HelpButton
+                helpId="cargar-paso2"
+                partnerName={partnerLabel}
+                titleOverride={headingTitle}
+                movementType={tipo ?? undefined}
+              />
+            </div>
           </div>
           <h1 className="font-display text-[34px] font-semibold text-tinta">{headingTitle}</h1>
           {hideTypeSelector ? null : (
