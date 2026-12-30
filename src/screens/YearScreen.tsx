@@ -55,10 +55,10 @@ export function YearReportView() {
       .then((next) => {
         if (!cancelled) setReport(next)
       })
-      .catch((caught) => {
+      .catch(() => {
         if (!cancelled) {
           setReport(null)
-          setError(caught instanceof Error ? caught.message : 'No pude armar tu año.')
+          setError('report')
         }
       })
       .finally(() => {
@@ -92,7 +92,14 @@ export function YearReportView() {
       </div>
 
       {loading ? <YearSkeleton /> : null}
-      {!loading && error ? <p className="py-10 text-center font-semibold text-tinta">{error}</p> : null}
+      {!loading && error ? (
+        <Card className="mb-0">
+          <p className="font-semibold text-tinta">No pudimos armar el informe del año. Probá de nuevo en un rato.</p>
+          <Button type="button" variant="alt" className="mt-3" onClick={() => setReload((tick) => tick + 1)}>
+            Reintentar
+          </Button>
+        </Card>
+      ) : null}
       {!loading && !error && !ready ? <EmptyYear year={year} /> : null}
       {!loading && ready ? (
         accounting ? (

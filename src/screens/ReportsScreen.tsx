@@ -7,7 +7,7 @@ import { FinanceTopBar } from '../components/FinanceTopBar.tsx'
 import { MonthSwitcher } from '../components/MonthSwitcher.tsx'
 import { MovementForm } from '../components/MovementForm.tsx'
 import { Sheet } from '../components/Sheet.tsx'
-import { Button, Toast } from '../components/ui.tsx'
+import { Button, Card, Toast } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
@@ -127,7 +127,7 @@ export function ReportsScreen({ initialTab = 'mensual' }: { initialTab?: Reports
 function MonthlyReportView() {
   const { profile } = useAuth()
   const { month } = useMonth()
-  const { data, loading, error, refresh } = useFinance()
+  const { data, loading, refresh } = useFinance()
   const [transferMoves, setTransferMoves] = useState<{ loans: PeriodLoan[]; repayments: PeriodRepayment[] }>({
     loans: [],
     repayments: [],
@@ -200,7 +200,14 @@ function MonthlyReportView() {
     return <div className="h-40 animate-pulse rounded-2xl bg-tarjeta" aria-busy="true" />
   }
   if (!data || !report) {
-    return <p className="py-10 text-center font-semibold text-tinta">{error || 'No pude armar el informe.'}</p>
+    return (
+      <Card className="mb-0">
+        <p className="font-semibold text-tinta">No pudimos armar el informe del mes. Probá de nuevo en un rato.</p>
+        <Button type="button" variant="alt" className="mt-3" onClick={() => void refresh()}>
+          Reintentar
+        </Button>
+      </Card>
+    )
   }
 
   const selected = report.categories.find((row) => row.id === categoryId) ?? null

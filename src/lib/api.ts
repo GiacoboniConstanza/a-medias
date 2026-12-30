@@ -17,7 +17,7 @@ import { mealReminderCopy, type MealReminderRow } from './meal-reminders.ts'
 import { sortedTimes, type DailyKind, type ReminderPrefs, DEFAULT_REMINDER_PREFS } from './reminders.ts'
 import { supabase } from './supabase.ts'
 import { normalizePlanNote, normalizePlanTag, type PartnerPlanStatus, type PlanItem } from './plans.ts'
-import { parseYearBalance, type YearReport } from './year.ts'
+import { parseYearBalance, YEAR_UNCATEGORIZED_ID, type YearReport } from './year.ts'
 import type { MonthlySavingGoal, SavingGoalMode } from './saving-goal.ts'
 
 export type { MonthlySavingGoal, SavingGoalMode } from './saving-goal.ts'
@@ -458,14 +458,16 @@ export async function loadSettledMonths(): Promise<string[]> {
 }
 
 export async function loadCategoryYearExpenses(categoryId: string, year: number): Promise<ExpenseItem[]> {
-  const { data, error } = await supabase
+  let query = supabase
     .from('expenses')
     .select(EXPENSE_COLUMNS)
-    .eq('category_id', categoryId)
     .gte('period', `${year}-01-01`)
     .lt('period', `${year + 1}-01-01`)
     .order('spent_on', { ascending: true })
     .order('created_at', { ascending: true })
+  query =
+    categoryId === YEAR_UNCATEGORIZED_ID ? query.is('category_id', null) : query.eq('category_id', categoryId)
+  const { data, error } = await query
   fail(error)
   return withoutBagExpenses((data ?? []).map(mapExpense))
 }

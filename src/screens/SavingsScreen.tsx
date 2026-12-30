@@ -101,7 +101,7 @@ export function SavingsScreen() {
     <>
       <Header hub={hub} name={profile.displayName} partnerName={partnerLabel} />
 
-      <div className="mb-4">
+      <div className="mb-4 pt-[var(--feston-alto)]">
         <MonthlySavingGoalCard status={goalStatus} onOpen={() => setGoalOpen(true)} />
       </div>
 

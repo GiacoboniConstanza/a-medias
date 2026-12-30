@@ -85,17 +85,15 @@ describe('Volver', () => {
 })
 
 describe('ayuda sin nombres fijos', () => {
-  it('tarjeta del saldo usa plantilla con {variables}, sin Maru/Coty', () => {
+  it('sin datos de saldo: prosa genérica sin llaves', () => {
     expect(helpPartnerName('  Lucía  ')).toBe('Lucía')
     expect(helpPartnerName(null)).toBe('tu compañera')
-    const cards = splitHelpCards('Lucía')
+    const cards = splitHelpCards('Lucía', null)
     const saldo = cards[1]
     expect(saldo?.title).toBe('El saldo entre ustedes')
-    const text = (saldo?.breakdown ?? []).map((line) => line.text).join('\n')
-    expect(text).toContain('{otro_usuario}')
-    expect(text).toContain('{transf_enviadas}')
-    expect(text).toContain('{saldo_final}')
-    expect(text).not.toMatch(/\bMaru\b|\bCoty\b/)
-    expect(text).not.toContain(formatMoney(60_000))
+    expect(saldo?.body).toContain('Lucía')
+    expect(saldo?.body).not.toMatch(/\{[a-z_]+\}/)
+    expect(saldo?.breakdown).toBeUndefined()
+    expect(formatMoney(60_000)).toMatch(/60/)
   })
 })

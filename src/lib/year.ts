@@ -34,6 +34,9 @@ export type YearMonth = {
   saved: number | null
 }
 
+/** Clave estable de year_balance para gastos sin category_id. */
+export const YEAR_UNCATEGORIZED_ID = 'sin-categoria'
+
 export type YearCategory = {
   id: string
   name: string
@@ -483,11 +486,20 @@ export function parseYearBalance(value: unknown): YearReport {
     categories: (Array.isArray(row.categories) ? row.categories : []).flatMap((item) => {
       const category = asRecord(item)
       if (!category || typeof category.id !== 'string') return []
+      const uncategorized = category.id === YEAR_UNCATEGORIZED_ID
       return [
         {
           id: category.id,
-          name: typeof category.name === 'string' ? category.name : 'Categoría',
-          icon: typeof category.icon === 'string' ? category.icon : 'tag',
+          name: uncategorized
+            ? 'Sin categoría'
+            : typeof category.name === 'string'
+              ? category.name
+              : 'Categoría',
+          icon: uncategorized
+            ? 'tag'
+            : typeof category.icon === 'string'
+              ? category.icon
+              : 'tag',
           total: asNumber(category.total) ?? 0,
           months: asMonthList(category.months),
         },

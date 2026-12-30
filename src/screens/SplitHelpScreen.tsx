@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { FinanceSecondTitle } from '../components/FinanceSecondTitle.tsx'
@@ -7,10 +8,13 @@ import { Card } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useFinance } from '../context/FinanceProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
-import { partnerId } from '../lib/derive.ts'
+import { useMonth } from '../context/MonthProvider.tsx'
+import { monthDebt, partnerId } from '../lib/derive.ts'
 import { helpBackTo } from '../lib/finance-nav.ts'
 import { isHubHome } from '../lib/modules.ts'
+import { monthName } from '../lib/month.ts'
 import { splitHelpCards } from '../lib/split-help.ts'
+import { loadTransfers, type Transfer } from '../lib/transfers.ts'
 
 function ExampleBox({ children }: { children: ReactNode }) {
   return <div className="mt-3 rounded-2xl bg-sand p-3 text-sm font-semibold leading-[1.45] text-title">{children}</div>
@@ -20,6 +24,7 @@ export function SplitHelpScreen() {
   const location = useLocation()
   const { profile } = useAuth()
   const { data } = useFinance()
+  const { month } = useMonth()
   const { enabled } = useModules()
   const hub = isHubHome(enabled)
   const from = (location.state as { from?: string } | null)?.from
@@ -27,7 +32,31 @@ export function SplitHelpScreen() {
   const meId = profile?.id
   const otherId = data && meId ? partnerId(data, meId) : null
   const partnerName = (otherId && data?.names[otherId]) || null
-  const cards = splitHelpCards(partnerName)
+  const [transfers, setTransfers] = useState<Transfer[]>([])
+
+  useEffect(() => {
+    let active = true
+    loadTransfers()
+      .then((rows) => {
+        if (active) setTransfers(rows)
+      })
+      .catch(() => {
+        if (active) setTransfers([])
+      })
+    return () => {
+      active = false
+    }
+  }, [data])
+
+  const debtInput =
+    data && meId && otherId
+      ? {
+          meId,
+          monthLabel: monthName(month),
+          debt: monthDebt({ meId, partnerId: otherId, month, data, transfers }),
+        }
+      : null
+  const cards = splitHelpCards(partnerName, debtInput)
   const icons = ['chart-pie', 'scale-balanced', 'right-left'] as const
 
   return (
@@ -44,9 +73,9 @@ export function SplitHelpScreen() {
           {card.body ? <p className="mt-3 text-sm font-semibold leading-[1.45] text-title">{card.body}</p> : null}
           {card.breakdown ? (
             <div className="mt-3 space-y-1.5 text-sm font-semibold leading-[1.45] text-title">
-              {card.breakdown.map((line, index) => (
+              {card.breakdown.map((line, lineIndex) => (
                 <p
-                  key={`${line.kind}-${index}`}
+                  key={`${line.kind}-${lineIndex}`}
                   className={
                     line.kind === 'title' || line.kind === 'section' || line.kind === 'conclusion'
                       ? 'font-bold'

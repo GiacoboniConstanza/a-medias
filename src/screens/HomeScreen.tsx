@@ -251,67 +251,69 @@ export function HomeScreen() {
 
       <SplitNotice notice={data.splitNotice} />
 
-      <Card>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-semibold text-title">Te quedan</h2>
-            <p className={`mt-1 font-display text-[clamp(1.75rem,9.25vw,2.25rem)] font-semibold leading-none whitespace-nowrap ${amountTone}`}>
-              {card.remainingText}
-            </p>
+      <div className="space-y-3 [&>section]:mb-0">
+        <Card>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-semibold text-title">Te quedan</h2>
+              <p className={`mt-1 font-display text-[clamp(1.75rem,9.25vw,2.25rem)] font-semibold leading-none whitespace-nowrap ${amountTone}`}>
+                {card.remainingText}
+              </p>
+            </div>
+            <Plantita width={56} height={73} />
           </div>
-          <Plantita width={56} height={73} />
-        </div>
-        <div className="my-3 border-t border-dashed border-line" />
-        <div className="space-y-2">
-          {card.pocketLines.map((row) => (
-            <Row key={row.label} line={row} />
-          ))}
-        </div>
-        <div className="my-3 border-t border-dashed border-line" />
-        <div className="space-y-2">
-          <Row line={estimatedFixedLine(estimatedFixed)} />
-          <Row line={estimatedMarginLine(margin)} />
-        </div>
-        <div className="my-3 border-t border-dashed border-line" />
-        <div className="space-y-2">
-          {card.transferLines.map((row) => (
-            <Row key={row.label} line={row} />
-          ))}
-        </div>
-      </Card>
+          <div className="my-3 border-t border-dashed border-line" />
+          <div className="space-y-2">
+            {card.pocketLines.map((row) => (
+              <Row key={row.label} line={row} />
+            ))}
+          </div>
+          <div className="my-3 border-t border-dashed border-line" />
+          <div className="space-y-2">
+            <Row line={estimatedFixedLine(estimatedFixed)} />
+            <Row line={estimatedMarginLine(margin)} />
+          </div>
+          <div className="my-3 border-t border-dashed border-line" />
+          <div className="space-y-2">
+            {card.transferLines.map((row) => (
+              <Row key={row.label} line={row} />
+            ))}
+          </div>
+        </Card>
 
-      <InformesHomeCard />
+        <InformesHomeCard />
 
-      <BudgetCard
-        month={month}
-        rows={budgetRows}
-        loading={budgetLoading}
-        error={budgetError}
-        onRetry={() => setBudgetTick((tick) => tick + 1)}
-      />
+        <BudgetCard
+          month={month}
+          rows={budgetRows}
+          loading={budgetLoading}
+          error={budgetError}
+          onRetry={() => setBudgetTick((tick) => tick + 1)}
+        />
 
-      <PlansHomeCard />
+        <PlansHomeCard />
 
-      {hub ? null : <PartnerMemos />}
+        {hub ? null : <PartnerMemos />}
+
+        {!otherId ? (
+          <Card>
+            <p className="font-display font-semibold text-mostaza-ink">Invitá a tu compañera</p>
+            <p className="text-sm font-normal text-muted">Pasale este código para que se sume al hogar.</p>
+            <p className="mt-2 font-display text-2xl font-semibold tracking-widest text-mostaza-ink">{data.inviteCode}</p>
+          </Card>
+        ) : null}
+
+        {base <= 0 ? (
+          <Card>
+            <p className="font-display font-semibold text-tinta">Todavía no cargaste un sueldo este mes.</p>
+            <Link to="/sueldo" className="mt-2 inline-flex min-h-11 items-center font-semibold text-mostaza-ink">
+              Cargarlo ahora
+            </Link>
+          </Card>
+        ) : null}
+      </div>
+
       {modules.error ? <p className="mb-3 text-center text-sm font-semibold text-tinta">{modules.error}</p> : null}
-
-      {!otherId ? (
-        <Card>
-          <p className="font-display font-semibold text-mostaza-ink">Invitá a tu compañera</p>
-          <p className="text-sm font-normal text-muted">Pasale este código para que se sume al hogar.</p>
-          <p className="mt-2 font-display text-2xl font-semibold tracking-widest text-mostaza-ink">{data.inviteCode}</p>
-        </Card>
-      ) : null}
-
-      {base <= 0 ? (
-        <Card>
-          <p className="font-display font-semibold text-tinta">Todavía no cargaste un sueldo este mes.</p>
-          <Link to="/sueldo" className="mt-2 inline-flex min-h-11 items-center font-semibold text-mostaza-ink">
-            Cargarlo ahora
-          </Link>
-        </Card>
-      ) : null}
-
       {error ? <p className="text-center text-sm font-semibold text-tinta">{error}</p> : null}
 
       <FabSpace avisos={Boolean(toast)} />
@@ -343,7 +345,7 @@ function InformesHomeCard() {
   return (
     <Link
       to={FINANCE_ROUTES.informes}
-      className="mt-3 grid min-h-16 w-full grid-cols-[40px_1fr_20px] items-center gap-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left"
+      className="grid min-h-16 w-full grid-cols-[40px_1fr_20px] items-center gap-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left"
     >
       <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-azul-ink bg-azul-claro text-base text-azul-ink">
         <AppIcon name="chart-pie" />
@@ -362,7 +364,7 @@ function PlansHomeCard() {
   return (
     <Link
       to="/planes"
-      className="mt-3 grid min-h-11 w-full grid-cols-[40px_1fr_24px] items-center gap-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left"
+      className="grid min-h-11 w-full grid-cols-[40px_1fr_24px] items-center gap-3 rounded-2xl border-2 border-azul-ink bg-tarjeta px-4 py-3 text-left"
     >
       <span
         className="grid h-10 w-10 place-items-center rounded-full border-2 text-base"
