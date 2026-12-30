@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { CompositionBar, CompositionSwatch } from '../components/CompositionBar.tsx'
 import { Fab, FabSpace } from '../components/Fab.tsx'
@@ -15,10 +15,21 @@ import {
   deleteMeals,
   loadMealsForDay,
   loadNutritionGoals,
+  loadRecentMeals,
+  loadRecipes,
+  loadSavedFoods,
   saveProteinGoal,
   updateMeal,
   type MealRow,
+  type RecipeRow,
+  type SavedFoodRow,
 } from '../lib/api.ts'
+import {
+  chooseProteinSuggestion,
+  msUntilNextArgentinaMoment,
+  suggestionPhraseParts,
+  type ProteinSuggestion,
+} from '../lib/meal-suggestion.ts'
 import {
   MEAL_ICON,
   MEAL_LABEL,
@@ -70,6 +81,7 @@ export function MealsScreen() {
   const { profile } = useAuth()
   const { enabled, ready } = useModules()
   const location = useLocation()
+  const navigate = useNavigate()
   const today = argentinaISO()
   const [offset, setOffset] = useState<DayOffset>(0)
   const [meals, setMeals] = useState<MealRow[]>([])
@@ -87,6 +99,10 @@ export function MealsScreen() {
   const [toast, setToast] = useState<{ message: string; undo?: () => Promise<void> } | null>(null)
   const [copyMeal, setCopyMeal] = useState<MealRow | null>(null)
   const [copyDayOpen, setCopyDayOpen] = useState(false)
+  const [ahora, setAhora] = useState(() => new Date())
+  const [suggestionRecent, setSuggestionRecent] = useState<MealRow[] | null>(null)
+  const [suggestionSaved, setSuggestionSaved] = useState<SavedFoodRow[] | null>(null)
+  const [suggestionRecipes, setSuggestionRecipes] = useState<RecipeRow[] | null>(null)
   const eatenOn = shiftArgentinaISO(today, offset)
   const fabMealType = mealTypeForContext(eatenOn)
 
@@ -129,10 +145,97 @@ export function MealsScreen() {
     if (notice) setToast({ message: notice })
   }, [location.state])
 
+  // D7: recalcular al volver a primer plano y al cruzar un cambio de momento.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let lastIso = argentinaISO()
+    const clearTimer = () => {
+      if (timer != null) {
+        clearTimeout(timer)
+        timer = null
+      }
+    }
+    const tick = () => {
+      const next = new Date()
+      const nextIso = argentinaISO(next)
+      setAhora(next)
+      if (nextIso !== lastIso) {
+        lastIso = nextIso
+        void reloadDay()
+      }
+    }
+    const schedule = () => {
+      clearTimer()
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      const wait = msUntilNextArgentinaMoment(new Date())
+      timer = setTimeout(() => {
+        tick()
+        schedule()
+      }, wait + 50)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tick()
+        schedule()
+      } else {
+        clearTimer()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    schedule()
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      clearTimer()
+    }
+  }, [reloadDay])
+
+  useEffect(() => {
+    if (!profile || offset !== 0) {
+      setSuggestionRecent(null)
+      setSuggestionSaved(null)
+      setSuggestionRecipes(null)
+      return
+    }
+    let active = true
+    Promise.all([loadRecentMeals(120), loadSavedFoods(), loadRecipes()])
+      .then(([recent, saved, recipes]) => {
+        if (!active) return
+        setSuggestionRecent(recent)
+        setSuggestionSaved(saved)
+        setSuggestionRecipes(recipes)
+      })
+      .catch(() => {
+        if (!active) return
+        setSuggestionRecent(null)
+        setSuggestionSaved(null)
+        setSuggestionRecipes(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [profile, offset, meals, proteinGoal, ahora])
+
   const totals = useMemo(() => dayTotals(meals), [meals])
   const shares = useMemo(() => compositionShares(meals), [meals])
   const phrase = compositionPhrase(shares)
   const proteinRatio = proteinPercent(totals.protein, proteinGoal)
+
+  const suggestion: ProteinSuggestion | null = useMemo(() => {
+    if (offset !== 0) return null
+    if (suggestionRecent == null || suggestionSaved == null || suggestionRecipes == null) return null
+    return chooseProteinSuggestion({
+      offset,
+      todayIso: argentinaISO(ahora),
+      now: ahora,
+      proteinGoal,
+      todayMeals: meals,
+      recentMeals: suggestionRecent,
+      savedFoods: suggestionSaved,
+      recipes: suggestionRecipes,
+    })
+  }, [offset, suggestionRecent, suggestionSaved, suggestionRecipes, ahora, proteinGoal, meals])
+
+  const suggestionParts = suggestion ? suggestionPhraseParts(suggestion) : null
 
   if (!profile) return null
   if (ready && !enabled.includes('comidas')) return <Navigate to="/" replace />
@@ -306,7 +409,30 @@ export function MealsScreen() {
                   </div>
                 </>
               )}
-              <p className="mt-1 text-sm font-semibold text-muted">
+              {suggestion && suggestionParts ? (
+                <button
+                  type="button"
+                  className="mt-3 flex min-h-11 w-full items-center justify-between gap-3 border-t border-dashed border-line pt-3 text-left text-sm leading-snug text-tinta tabular-nums"
+                  aria-label={suggestion.ariaLabel}
+                  onClick={() =>
+                    navigate('/comidas/agregar', {
+                      state: {
+                        eatenOn: argentinaISO(ahora),
+                        mealType: suggestion.mealType,
+                        openFood: suggestion.openFood,
+                      },
+                    })
+                  }
+                >
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {suggestionParts.before}
+                    <b className="font-bold">{suggestionParts.name}</b>
+                    {suggestionParts.after}
+                  </span>
+                  <AppIcon name="chevron-right" className="shrink-0 text-muted" />
+                </button>
+              ) : null}
+              <p className={(suggestion ? 'mt-3' : 'mt-1') + ' text-sm font-semibold text-muted'}>
                 {dayCaloriesLabel(totals.kcal, offset, totals.incompleteCount)}
               </p>
             </div>
