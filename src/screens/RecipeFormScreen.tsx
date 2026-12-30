@@ -24,6 +24,7 @@ import {
 } from '../lib/api.ts'
 import {
   ARGENFOODS_ATTR_SHORT,
+  ARGENFOODS_URL,
   OFF_ATTR,
   compositionPhrase,
   compositionShares,
@@ -711,7 +712,18 @@ export function RecipeFormScreen() {
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-sm font-semibold text-muted">{ARGENFOODS_ATTR_SHORT}</p>
+            <p className="mt-2 text-sm font-semibold text-muted">
+              Datos:{' '}
+              <a
+                href={ARGENFOODS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-azul-ink underline"
+              >
+                ARGENFOODS
+              </a>
+              , Universidad Nacional de Luján
+            </p>
           </section>
         ) : null}
         {query.trim() ? (
