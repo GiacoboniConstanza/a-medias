@@ -61,6 +61,7 @@ const ARGENTINA = 'America/Argentina/Buenos_Aires'
 
 export const ARGENFOODS_ATTR = 'Datos: ARGENFOODS, Universidad Nacional de Luján.'
 export const ARGENFOODS_ATTR_SHORT = 'Datos: ARGENFOODS, Universidad Nacional de Luján'
+export const ARGENFOODS_URL = 'https://www.argenfood.unlu.edu.ar/'
 export const OFF_ATTR = 'Datos de productos: Open Food Facts.'
 
 /** Fecha calendario en Argentina, aunque el reloj de la máquina esté en UTC. */

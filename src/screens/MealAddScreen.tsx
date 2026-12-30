@@ -26,8 +26,8 @@ import {
   type SavedFoodRow,
 } from '../lib/api.ts'
 import {
-  ARGENFOODS_ATTR,
   ARGENFOODS_ATTR_SHORT,
+  ARGENFOODS_URL,
   MEAL_ICON,
   MEAL_LABEL,
   MEAL_TYPES,
@@ -1091,7 +1091,18 @@ export function MealAddScreen() {
                       }
                     })}
                   />
-                  <p className="mt-2 text-sm font-semibold text-muted">{ARGENFOODS_ATTR}</p>
+                  <p className="mt-2 text-sm font-semibold text-muted">
+                    Datos:{' '}
+                    <a
+                      href={ARGENFOODS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-azul-ink underline"
+                    >
+                      ARGENFOODS
+                    </a>
+                    , Universidad Nacional de Luján.
+                  </p>
                 </section>
 
                 <button
