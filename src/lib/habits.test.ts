@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  COMIDAS_HABIT_SOURCE,
   habitsForDay,
+  isHabitDoneOn,
   isScheduledOn,
   sproutStage,
   todayCounterLabel,
   todayProgress,
+  visibleHabits,
   weekCounter,
   weekCounterLabel,
   weekSnapshots,
@@ -16,8 +19,8 @@ const wednesday = new Date(2026, 9, 28)
 const tuesday = new Date(2026, 9, 27)
 const monday = new Date(2026, 9, 26)
 
-function habit(id: string, daysOfWeek: number[], archived = false): Habit {
-  return { id, name: id, iconName: 'seedling', daysOfWeek, archived }
+function habit(id: string, daysOfWeek: number[], archived = false, source: Habit['source'] = null): Habit {
+  return { id, name: id, iconName: 'seedling', daysOfWeek, archived, source }
 }
 
 describe('hábitos del día según los días elegidos', () => {
@@ -82,5 +85,43 @@ describe('etapa del brote', () => {
     expect(sproutStage(3, 5, 'today')).toBe('medium')
     expect(sproutStage(4, 5, 'today')).toBe('grown')
     expect(sproutStage(5, 5, 'today')).toBe('grown')
+  })
+})
+
+describe('hábito automático de comidas (H3 y H4)', () => {
+  const meals = habit('comidas', [0, 1, 2, 3, 4, 5, 6], false, COMIDAS_HABIT_SOURCE)
+  const water = habit('agua', [2])
+
+  it('H3: con Comidas apagado se oculta y no cuenta', () => {
+    expect(visibleHabits([meals, water], ['habitos']).map((item) => item.id)).toEqual(['agua'])
+    expect(visibleHabits([meals, water], ['habitos', 'comidas']).map((item) => item.id)).toEqual(['comidas', 'agua'])
+    expect(todayProgress([meals, water], [], wednesday, ['2026-10-28'])).toEqual({ done: 1, total: 2 })
+    expect(todayProgress(visibleHabits([meals, water], ['habitos']), [], wednesday, ['2026-10-28'])).toEqual({
+      done: 0,
+      total: 1,
+    })
+  })
+
+  it('H4: sin comida no suma al total ni baja el brote', () => {
+    expect(isHabitDoneOn(meals, [], '2026-10-28', [])).toBe(false)
+    expect(todayProgress([meals, water], [], wednesday, [])).toEqual({ done: 0, total: 1 })
+    expect(todayProgress([meals], [], wednesday, [])).toEqual({ done: 0, total: 0 })
+    const days = weekSnapshots([meals], [], monday, wednesday, [])
+    expect(days.slice(0, 3).map((day) => day.scheduled)).toEqual([0, 0, 0])
+    expect(weekCounter(days)).toEqual({ touched: 0, elapsed: 0 })
+    expect(sproutStage(days[2]!.done, days[2]!.scheduled, days[2]!.when)).toBe('empty')
+  })
+
+  it('H4: con comida suma a hecho y a total ese día', () => {
+    expect(isHabitDoneOn(meals, [], '2026-10-28', ['2026-10-28'])).toBe(true)
+    expect(todayProgress([meals, water], [{ habitId: 'agua', day: '2026-10-28' }], wednesday, ['2026-10-28'])).toEqual({
+      done: 2,
+      total: 2,
+    })
+    const days = weekSnapshots([meals], [], monday, wednesday, ['2026-10-26', '2026-10-28'])
+    expect(days[0]).toMatchObject({ done: 1, scheduled: 1 })
+    expect(days[1]).toMatchObject({ done: 0, scheduled: 0 })
+    expect(days[2]).toMatchObject({ done: 1, scheduled: 1 })
+    expect(weekCounter(days)).toEqual({ touched: 2, elapsed: 2 })
   })
 })

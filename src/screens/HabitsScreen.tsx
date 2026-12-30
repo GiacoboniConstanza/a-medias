@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { AppIcon } from '../components/AppIcon.tsx'
 import { ModuleTitle } from '../components/ModulePill.tsx'
 import { IconPicker } from '../components/IconPicker.tsx'
@@ -8,15 +8,23 @@ import { Sheet } from '../components/Sheet.tsx'
 import { Button, inputClass } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
+import { loadMealDaysInRange } from '../lib/api.ts'
 import {
   addDays,
   ALL_DAYS,
+  COMIDAS_HABIT_ICON,
+  COMIDAS_HABIT_NAME,
+  COMIDAS_HABIT_SOURCE,
   habitsForDay,
+  hasActiveComidasHabit,
+  isComidasHabit,
+  isHabitDoneOn,
   normalizeDays,
   sproutStage,
   startOfWeek,
   todayCounterLabel,
   todayProgress,
+  visibleHabits,
   weekCounter,
   weekCounterLabel,
   weekSnapshots,
@@ -24,29 +32,54 @@ import {
   WEEKDAYS,
   type Habit,
   type HabitCheck,
+  type HabitSource,
   type Weekday,
 } from '../lib/habits.ts'
 import { todayISO } from '../lib/month.ts'
 import { supabase } from '../lib/supabase.ts'
+
+function mapHabit(row: {
+  id: string
+  name: string
+  icon_name: string
+  days_of_week: number[]
+  archived: boolean
+  source: string | null
+}): Habit {
+  return {
+    id: row.id,
+    name: row.name,
+    iconName: row.icon_name,
+    daysOfWeek: row.days_of_week,
+    archived: row.archived,
+    source: row.source === COMIDAS_HABIT_SOURCE ? COMIDAS_HABIT_SOURCE : null,
+  }
+}
+
+const HABIT_SELECT = 'id, name, icon_name, days_of_week, archived, source'
 
 export function HabitsScreen() {
   const { profile } = useAuth()
   const { enabled, ready } = useModules()
   const [habits, setHabits] = useState<Habit[]>([])
   const [checks, setChecks] = useState<HabitCheck[]>([])
+  const [mealDays, setMealDays] = useState<string[]>([])
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [sheetHabit, setSheetHabit] = useState<Habit | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [autoTipId, setAutoTipId] = useState<string | null>(null)
+
+  const comidasOn = enabled.includes('comidas')
 
   useEffect(() => {
     if (!profile) return
     let active = true
     supabase
       .from('habits')
-      .select('id, name, icon_name, days_of_week, archived')
+      .select(HABIT_SELECT)
       .eq('archived', false)
       .order('created_at')
       .then(({ data, error: loadError }) => {
@@ -55,15 +88,7 @@ export function HabitsScreen() {
           setError(loadError.message)
           setHabits([])
         } else {
-          setHabits(
-            (data ?? []).map((row) => ({
-              id: row.id,
-              name: row.name,
-              iconName: row.icon_name,
-              daysOfWeek: row.days_of_week,
-              archived: row.archived,
-            })),
-          )
+          setHabits((data ?? []).map(mapHabit))
         }
         setLoading(false)
       })
@@ -78,12 +103,14 @@ export function HabitsScreen() {
     const currentWeek = startOfWeek(today)
     const start = weekStart < currentWeek ? weekStart : currentWeek
     const end = addDays(weekStart, 6) > today ? addDays(weekStart, 6) : today
+    const from = todayISO(start)
+    const to = todayISO(end)
     let active = true
     supabase
       .from('habit_checks')
       .select('habit_id, day')
-      .gte('day', todayISO(start))
-      .lte('day', todayISO(end))
+      .gte('day', from)
+      .lte('day', to)
       .then(({ data, error: loadError }) => {
         if (!active) return
         if (loadError) {
@@ -92,24 +119,38 @@ export function HabitsScreen() {
         }
         setChecks((data ?? []).map((row) => ({ habitId: row.habit_id, day: row.day })))
       })
+    if (comidasOn) {
+      void loadMealDaysInRange(from, to)
+        .then((days) => {
+          if (!active) return
+          setMealDays(days)
+        })
+        .catch((caught: unknown) => {
+          if (!active) return
+          setError(caught instanceof Error ? caught.message : 'No se pudieron cargar las comidas.')
+        })
+    } else {
+      setMealDays([])
+    }
     return () => {
       active = false
     }
-  }, [profile, weekStart])
+  }, [profile, weekStart, comidasOn])
 
   if (!profile) return null
   if (ready && !enabled.includes('habitos')) return <Navigate to="/" replace />
 
+  const shown = visibleHabits(habits, enabled)
   const today = new Date()
   const todayIso = todayISO(today)
-  const progress = todayProgress(habits, checks, today)
-  const days = weekSnapshots(habits, checks, weekStart, today)
+  const progress = todayProgress(shown, checks, today, mealDays)
+  const days = weekSnapshots(shown, checks, weekStart, today, mealDays)
   const counter = weekCounter(days)
-  const todayHabits = habitsForDay(habits, today)
+  const todayHabits = habitsForDay(shown, today)
   const weekday = new Intl.DateTimeFormat('es-AR', { weekday: 'long' }).format(today)
 
   async function toggleDone(habit: Habit) {
-    if (pendingId) return
+    if (pendingId || isComidasHabit(habit)) return
     const exists = checks.some((check) => check.habitId === habit.id && check.day === todayIso)
     setPendingId(habit.id)
     setError('')
@@ -197,31 +238,69 @@ export function HabitsScreen() {
       {!loading && todayHabits.length === 0 ? <p className="py-4 text-center text-sm font-bold text-muted">Hoy no hay hábitos. Podés sumar uno.</p> : null}
       <ul>
         {todayHabits.map((habit) => {
-          const done = checks.some((check) => check.habitId === habit.id && check.day === todayIso)
+          const auto = isComidasHabit(habit)
+          const done = isHabitDoneOn(habit, checks, todayIso, mealDays)
+          const tipOpen = autoTipId === habit.id
           return (
-            <li key={habit.id} className="mb-2 flex min-h-[58px] items-center gap-2 rounded-[22px] bg-card py-1.5 pl-4 pr-2.5 border-2 border-azul-ink">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-salvia-claro text-mostaza-ink">
-                <AppIcon name={habit.iconName} />
-              </span>
-              <button type="button" onClick={() => openEdit(habit)} className="min-h-11 min-w-0 flex-1 text-left text-[15.5px] font-bold">
-                {habit.name}
-              </button>
-              <button
-                type="button"
-                disabled={pendingId === habit.id}
-                onClick={() => void toggleDone(habit)}
-                className={`inline-flex min-h-11 min-w-[92px] items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold ${
-                  done ? 'border-[1.5px] border-tinta bg-mostaza text-tinta' : 'border-2 border-azul text-mostaza-ink'
-                }`}
-              >
-                {done ? (
-                  <>
-                    <AppIcon name="check" /> Hecho
-                  </>
+            <li key={habit.id} className="mb-2">
+              <div className="flex min-h-[58px] items-center gap-2 rounded-[22px] bg-card py-1.5 pl-4 pr-2.5 border-2 border-azul-ink">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-salvia-claro text-mostaza-ink">
+                  <AppIcon name={habit.iconName} />
+                </span>
+                <button type="button" onClick={() => openEdit(habit)} className="min-h-11 min-w-0 flex-1 text-left text-[15.5px] font-bold">
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    {habit.name}
+                    {auto ? (
+                      <span className="inline-flex items-center rounded-2xl bg-salvia-claro px-2 py-0.5 text-xs font-semibold text-mostaza-ink">
+                        automático
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+                {auto ? (
+                  <button
+                    type="button"
+                    aria-label={done ? 'Hecho: se tilda solo' : 'Se tilda solo cuando cargás una comida'}
+                    onClick={() => setAutoTipId((current) => (current === habit.id ? null : habit.id))}
+                    className={`inline-flex min-h-11 min-w-[92px] items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold ${
+                      done ? 'border-[1.5px] border-tinta bg-mostaza text-tinta' : 'border-2 border-azul text-mostaza-ink'
+                    }`}
+                  >
+                    {done ? (
+                      <>
+                        <AppIcon name="check" /> Hecho
+                      </>
+                    ) : (
+                      <AppIcon name="circle-info" />
+                    )}
+                  </button>
                 ) : (
-                  'Marcar'
+                  <button
+                    type="button"
+                    disabled={pendingId === habit.id}
+                    onClick={() => void toggleDone(habit)}
+                    className={`inline-flex min-h-11 min-w-[92px] items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold ${
+                      done ? 'border-[1.5px] border-tinta bg-mostaza text-tinta' : 'border-2 border-azul text-mostaza-ink'
+                    }`}
+                  >
+                    {done ? (
+                      <>
+                        <AppIcon name="check" /> Hecho
+                      </>
+                    ) : (
+                      'Marcar'
+                    )}
+                  </button>
                 )}
-              </button>
+              </div>
+              {auto && tipOpen ? (
+                <p className="mt-1 px-2 text-sm font-semibold text-muted">
+                  Se tilda solo cuando cargás una comida.{' '}
+                  <Link to="/comidas" className="font-bold text-mostaza-ink underline">
+                    Ir a Comidas
+                  </Link>
+                </p>
+              ) : null}
             </li>
           )
         })}
@@ -241,6 +320,7 @@ export function HabitsScreen() {
         open={sheetOpen}
         habit={sheetHabit}
         ownerId={profile.id}
+        canAddComidas={comidasOn && !hasActiveComidasHabit(habits)}
         onClose={() => setSheetOpen(false)}
         onSaved={(habit) => {
           setHabits((current) => {
@@ -262,6 +342,7 @@ function HabitSheet({
   open,
   habit,
   ownerId,
+  canAddComidas,
   onClose,
   onSaved,
   onArchived,
@@ -269,6 +350,7 @@ function HabitSheet({
   open: boolean
   habit: Habit | null
   ownerId: string
+  canAddComidas: boolean
   onClose: () => void
   onSaved: (habit: Habit) => void
   onArchived: (id: string) => void
@@ -276,6 +358,7 @@ function HabitSheet({
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('seedling')
   const [days, setDays] = useState<Weekday[]>([...ALL_DAYS])
+  const [source, setSource] = useState<HabitSource | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -285,6 +368,7 @@ function HabitSheet({
     setName(habit?.name ?? '')
     setIcon(habit?.iconName || 'seedling')
     setDays(nextDays.length > 0 ? nextDays : [...ALL_DAYS])
+    setSource(habit?.source ?? null)
     setError('')
     setSaving(false)
   }, [open, habit])
@@ -299,50 +383,47 @@ function HabitSheet({
     })
   }
 
-  async function save() {
-    const trimmed = name.trim()
+  async function save(options?: { asComidas?: boolean }) {
+    const asComidas = Boolean(options?.asComidas) || source === COMIDAS_HABIT_SOURCE
+    const trimmed = (asComidas && !habit ? COMIDAS_HABIT_NAME : name).trim()
     const chosen = normalizeDays(days)
+    const nextIcon = asComidas && !habit ? COMIDAS_HABIT_ICON : icon
+    const nextSource: HabitSource | null = asComidas ? COMIDAS_HABIT_SOURCE : habit?.source ?? null
     if (!trimmed || chosen.length === 0 || saving) return
     setSaving(true)
     setError('')
     if (habit) {
       const { data, error: saveError } = await supabase
         .from('habits')
-        .update({ name: trimmed, icon_name: icon, days_of_week: chosen })
+        .update({ name: trimmed, icon_name: nextIcon, days_of_week: chosen })
         .eq('id', habit.id)
-        .select('id, name, icon_name, days_of_week, archived')
+        .select(HABIT_SELECT)
         .single()
       setSaving(false)
       if (saveError || !data) {
         setError(saveError?.message ?? 'No se pudo guardar el hábito.')
         return
       }
-      onSaved({
-        id: data.id,
-        name: data.name,
-        iconName: data.icon_name,
-        daysOfWeek: data.days_of_week,
-        archived: data.archived,
-      })
+      onSaved(mapHabit(data))
       return
     }
     const { data, error: saveError } = await supabase
       .from('habits')
-      .insert({ owner_id: ownerId, name: trimmed, icon_name: icon, days_of_week: chosen })
-      .select('id, name, icon_name, days_of_week, archived')
+      .insert({
+        owner_id: ownerId,
+        name: trimmed,
+        icon_name: nextIcon,
+        days_of_week: chosen,
+        ...(nextSource === COMIDAS_HABIT_SOURCE ? { source: 'comidas' as const } : {}),
+      })
+      .select(HABIT_SELECT)
       .single()
     setSaving(false)
     if (saveError || !data) {
       setError(saveError?.message ?? 'No se pudo guardar el hábito.')
       return
     }
-    onSaved({
-      id: data.id,
-      name: data.name,
-      iconName: data.icon_name,
-      daysOfWeek: data.days_of_week,
-      archived: data.archived,
-    })
+    onSaved(mapHabit(data))
   }
 
   async function archive() {
@@ -371,6 +452,25 @@ function HabitSheet({
         </Button>
       }
     >
+      {!habit && canAddComidas ? (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void save({ asComidas: true })}
+          className="mb-4 flex min-h-11 w-full items-center gap-3 rounded-2xl border-2 border-azul bg-salvia-claro px-3 text-left"
+        >
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-card text-mostaza-ink">
+            <AppIcon name={COMIDAS_HABIT_ICON} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-title">{COMIDAS_HABIT_NAME}</span>
+            <span className="block text-xs font-semibold text-muted">Se tilda solo cuando cargás una comida</span>
+          </span>
+          <span className="inline-flex items-center rounded-2xl bg-card px-2 py-0.5 text-xs font-semibold text-mostaza-ink">
+            automático
+          </span>
+        </button>
+      ) : null}
       <label className="mb-3 block text-sm font-bold">
         <span className="mb-1 block text-muted">Nombre</span>
         <input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} className={inputClass} placeholder="Tomar agua" />

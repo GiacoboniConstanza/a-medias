@@ -17,17 +17,55 @@ export const ALL_DAYS: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6]
 
 export type SproutStage = 'empty' | 'seed' | 'sprout' | 'medium' | 'grown'
 
+/** Fuente de un hábito automático. Hoy solo comidas. */
+export type HabitSource = 'comidas'
+
+export const COMIDAS_HABIT_SOURCE: HabitSource = 'comidas'
+export const COMIDAS_HABIT_NAME = 'Cargué mis comidas'
+export const COMIDAS_HABIT_ICON = 'bowl-food'
+
 export type Habit = {
   id: string
   name: string
   iconName: string
   daysOfWeek: number[]
   archived: boolean
+  source: HabitSource | null
 }
 
 export type HabitCheck = {
   habitId: string
   day: string
+}
+
+function mealDaySet(mealDays: ReadonlySet<string> | readonly string[]): ReadonlySet<string> {
+  return mealDays instanceof Set ? mealDays : new Set(mealDays)
+}
+
+export function isComidasHabit(habit: Pick<Habit, 'source'>): boolean {
+  return habit.source === COMIDAS_HABIT_SOURCE
+}
+
+/** Oculta hábitos automáticos cuyo módulo no está habilitado (H3). */
+export function visibleHabits(habits: readonly Habit[], enabledModules: readonly string[]): Habit[] {
+  return habits.filter((habit) => {
+    if (isComidasHabit(habit)) return enabledModules.includes('comidas')
+    return true
+  })
+}
+
+export function hasActiveComidasHabit(habits: readonly Habit[]): boolean {
+  return habits.some((habit) => isComidasHabit(habit) && !habit.archived)
+}
+
+export function isHabitDoneOn(
+  habit: Habit,
+  checks: readonly HabitCheck[],
+  dayIso: string,
+  mealDays: ReadonlySet<string> | readonly string[] = [],
+): boolean {
+  if (isComidasHabit(habit)) return mealDaySet(mealDays).has(dayIso)
+  return checks.some((check) => check.habitId === habit.id && check.day === dayIso)
 }
 
 export function weekdayIndex(date: Date): Weekday {
@@ -43,11 +81,34 @@ export function habitsForDay(habits: readonly Habit[], date: Date): Habit[] {
   return habits.filter((habit) => !habit.archived && isScheduledOn(habit.daysOfWeek, date))
 }
 
-export function todayProgress(habits: readonly Habit[], checks: readonly HabitCheck[], date: Date): { done: number; total: number } {
+/**
+ * Progreso del día.
+ * H4: el hábito de comidas solo suma a hecho y a total si ese día hay comida;
+ * si no está hecho, no entra en el total (sin castigo).
+ */
+export function todayProgress(
+  habits: readonly Habit[],
+  checks: readonly HabitCheck[],
+  date: Date,
+  mealDays: ReadonlySet<string> | readonly string[] = [],
+): { done: number; total: number } {
   const iso = todayISO(date)
+  const meals = mealDaySet(mealDays)
   const scheduled = habitsForDay(habits, date)
-  const done = scheduled.filter((habit) => checks.some((check) => check.habitId === habit.id && check.day === iso)).length
-  return { done, total: scheduled.length }
+  let done = 0
+  let total = 0
+  for (const habit of scheduled) {
+    if (isComidasHabit(habit)) {
+      if (meals.has(iso)) {
+        done += 1
+        total += 1
+      }
+      continue
+    }
+    total += 1
+    if (checks.some((check) => check.habitId === habit.id && check.day === iso)) done += 1
+  }
+  return { done, total }
 }
 
 export function todayCounterLabel(done: number, total: number): string {
@@ -75,12 +136,18 @@ export type DaySnapshot = {
   when: DayMoment
 }
 
-export function weekSnapshots(habits: readonly Habit[], checks: readonly HabitCheck[], weekStart: Date, today: Date): DaySnapshot[] {
+export function weekSnapshots(
+  habits: readonly Habit[],
+  checks: readonly HabitCheck[],
+  weekStart: Date,
+  today: Date,
+  mealDays: ReadonlySet<string> | readonly string[] = [],
+): DaySnapshot[] {
   const todayIso = todayISO(today)
   return Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekStart, index)
     const iso = todayISO(date)
-    const progress = todayProgress(habits, checks, date)
+    const progress = todayProgress(habits, checks, date, mealDays)
     const when: DayMoment = iso === todayIso ? 'today' : iso < todayIso ? 'past' : 'future'
     return { iso, scheduled: progress.total, done: progress.done, when }
   })

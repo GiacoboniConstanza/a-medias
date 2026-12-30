@@ -10,7 +10,14 @@ import { useMonth } from '../context/MonthProvider.tsx'
 import { monthPocket, myPrivateSpent, partnerId } from '../lib/derive.ts'
 import { sumPaidBy } from '../lib/period.ts'
 import { formatMoney } from '../lib/format.ts'
-import { todayCounterLabel, todayProgress, type Habit, type HabitCheck } from '../lib/habits.ts'
+import {
+  COMIDAS_HABIT_SOURCE,
+  todayCounterLabel,
+  todayProgress,
+  visibleHabits,
+  type Habit,
+  type HabitCheck,
+} from '../lib/habits.ts'
 import { argentinaISO, asNumber, dayTotals, proteinLabel, proteinPercent, type MacroInput } from '../lib/meals.ts'
 import { checkedThisWeek, memoCounts, pendingLabel, type MemoItem } from '../lib/memos.ts'
 import {
@@ -41,6 +48,7 @@ export function HubScreen() {
   const [memoError, setMemoError] = useState('')
   const [habits, setHabits] = useState<Habit[]>([])
   const [habitChecks, setHabitChecks] = useState<HabitCheck[]>([])
+  const [habitMealDays, setHabitMealDays] = useState<string[]>([])
   const [habitError, setHabitError] = useState('')
   const [foodMeals, setFoodMeals] = useState<MacroInput[]>([])
   const [foodGoal, setFoodGoal] = useState<number | null>(null)
@@ -89,19 +97,30 @@ export function HubScreen() {
     if (!profile || !enabled.includes('habitos')) {
       setHabits([])
       setHabitChecks([])
+      setHabitMealDays([])
       return
     }
     const day = todayISO()
+    const comidasOn = enabled.includes('comidas')
     let active = true
     Promise.all([
-      supabase.from('habits').select('id, name, icon_name, days_of_week, archived').eq('archived', false).order('created_at'),
+      supabase.from('habits').select('id, name, icon_name, days_of_week, archived, source').eq('archived', false).order('created_at'),
       supabase.from('habit_checks').select('habit_id, day').eq('day', day),
-    ]).then(([habitsResult, checksResult]) => {
+      comidasOn
+        ? supabase.from('meals').select('eaten_on').eq('eaten_on', day).limit(1)
+        : Promise.resolve({ data: [] as { eaten_on: string }[], error: null }),
+    ]).then(([habitsResult, checksResult, mealsResult]) => {
       if (!active) return
-      if (habitsResult.error || checksResult.error) {
-        setHabitError(habitsResult.error?.message || checksResult.error?.message || 'No se pudieron cargar los hábitos.')
+      if (habitsResult.error || checksResult.error || mealsResult.error) {
+        setHabitError(
+          habitsResult.error?.message ||
+            checksResult.error?.message ||
+            mealsResult.error?.message ||
+            'No se pudieron cargar los hábitos.',
+        )
         setHabits([])
         setHabitChecks([])
+        setHabitMealDays([])
         return
       }
       setHabitError('')
@@ -112,9 +131,11 @@ export function HubScreen() {
           iconName: row.icon_name,
           daysOfWeek: row.days_of_week,
           archived: row.archived,
+          source: row.source === COMIDAS_HABIT_SOURCE ? COMIDAS_HABIT_SOURCE : null,
         })),
       )
       setHabitChecks((checksResult.data ?? []).map((row) => ({ habitId: row.habit_id, day: row.day })))
+      setHabitMealDays((mealsResult.data ?? []).length > 0 ? [day] : [])
     })
     return () => {
       active = false
@@ -213,7 +234,7 @@ export function HubScreen() {
   const counts = memoCounts(memos)
   const habitsOn = enabled.includes('habitos')
   const foodOn = enabled.includes('comidas')
-  const progress = todayProgress(habits, habitChecks, new Date())
+  const progress = todayProgress(visibleHabits(habits, enabled), habitChecks, new Date(), habitMealDays)
   const foodTotals = dayTotals(foodMeals)
   const checkedWeek = checkedThisWeek(memos, profile.id)
   const line = hubPlantCopy({

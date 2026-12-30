@@ -910,6 +910,7 @@ export type Database = {
           icon_name: string
           days_of_week: number[]
           archived: boolean
+          source: 'comidas' | null
           created_at: string
           updated_at: string
         },
@@ -920,10 +921,18 @@ export type Database = {
           icon_name?: string
           days_of_week: number[]
           archived?: boolean
+          source?: 'comidas' | null
           created_at?: string
           updated_at?: string
         },
-        { name?: string; icon_name?: string; days_of_week?: number[]; archived?: boolean; updated_at?: string }
+        {
+          name?: string
+          icon_name?: string
+          days_of_week?: number[]
+          archived?: boolean
+          source?: 'comidas' | null
+          updated_at?: string
+        }
       >
       habit_checks: Table<
         { habit_id: string; day: string; done_at: string },

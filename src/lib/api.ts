@@ -1992,6 +1992,17 @@ export async function loadMealsForRange(fromISO: string, toISO: string): Promise
   return (data ?? []).map(mealFromDb)
 }
 
+/** Días con al menos una comida anotada en el rango (para el hábito automático). */
+export async function loadMealDaysInRange(fromISO: string, toISO: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('meals')
+    .select('eaten_on')
+    .gte('eaten_on', fromISO)
+    .lte('eaten_on', toISO)
+  fail(error)
+  return [...new Set((data ?? []).map((row) => row.eaten_on))]
+}
+
 export async function loadRecentMeals(limit = 60): Promise<MealRow[]> {
   const { data, error } = await supabase
     .from('meals')
