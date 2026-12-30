@@ -8,6 +8,7 @@ import { Sheet } from '../components/Sheet.tsx'
 import { Button, Chip, Toast, inputClass } from '../components/ui.tsx'
 import { useAuth } from '../context/AuthProvider.tsx'
 import { useModules } from '../context/ModulesProvider.tsx'
+import { initialMealTypeFromNav } from '../lib/meal-reminders.ts'
 import { RecipePortionSheet, type RecipePortionDraft } from '../components/RecipePortionSheet.tsx'
 import {
   createMeal,
@@ -72,7 +73,14 @@ export function MealAddScreen() {
   const { setHideChrome } = useOutletContext<AppChromeContext>()
   const state = (location.state as LocationState | null) ?? {}
   const eatenOn = state.eatenOn ?? argentinaISO()
-  const [mealType, setMealType] = useState<MealType>(state.mealType ?? mealTypeForContext(eatenOn))
+  const queryMomento = new URLSearchParams(location.search).get('momento')
+  const [mealType, setMealType] = useState<MealType>(() =>
+    initialMealTypeFromNav({
+      stateMealType: state.mealType,
+      queryMomento,
+      fallback: mealTypeForContext(eatenOn),
+    }),
+  )
   const [mealPickerOpen, setMealPickerOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('recientes')
   const [query, setQuery] = useState('')

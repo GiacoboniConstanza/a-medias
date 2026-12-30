@@ -615,6 +615,7 @@ export type Database = {
           active: boolean
           ref_table: string | null
           ref_id: string | null
+          meal_type: string | null
           last_sent_at: string | null
           created_at: string
           updated_at: string
@@ -634,6 +635,7 @@ export type Database = {
           active?: boolean
           ref_table?: string | null
           ref_id?: string | null
+          meal_type?: string | null
           last_sent_at?: string | null
           created_at?: string
           updated_at?: string
@@ -650,6 +652,7 @@ export type Database = {
           active?: boolean
           ref_table?: string | null
           ref_id?: string | null
+          meal_type?: string | null
           last_sent_at?: string | null
           updated_at?: string
         }
