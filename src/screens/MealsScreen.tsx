@@ -60,6 +60,7 @@ import {
   type MealType,
 } from '../lib/meals.ts'
 import { CopyDaySheet, CopyMealSheet } from '../components/MealCopySheets.tsx'
+import { MealRemindersSheet } from '../components/MealRemindersSheet.tsx'
 import { MealPortionSheet, type PortionDraft } from '../components/MealPortionSheet.tsx'
 import { RecipePortionSheet, type RecipePortionDraft } from '../components/RecipePortionSheet.tsx'
 import { loadRecipe, recipeExists } from '../lib/api.ts'
@@ -97,6 +98,7 @@ export function MealsScreen() {
     draft: RecipePortionDraft
   } | null>(null)
   const [toast, setToast] = useState<{ message: string; undo?: () => Promise<void> } | null>(null)
+  const [remindersOpen, setRemindersOpen] = useState(false)
   const [copyMeal, setCopyMeal] = useState<MealRow | null>(null)
   const [copyDayOpen, setCopyDayOpen] = useState(false)
   const [ahora, setAhora] = useState(() => new Date())
@@ -565,6 +567,19 @@ export function MealsScreen() {
           })
         : null}
 
+      {!loading && !error ? (
+        <div className="mt-3 px-1">
+          <button
+            type="button"
+            aria-label="Recordatorios de comidas"
+            onClick={() => setRemindersOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-mostaza-ink"
+          >
+            <AppIcon name="bell" className="text-[14px]" /> Recordatorios
+          </button>
+        </div>
+      ) : null}
+
       <FabSpace />
       <Fab
         to="/comidas/agregar"
@@ -579,6 +594,7 @@ export function MealsScreen() {
       ) : null}
 
       <WhatIsSheet open={whatOpen} onClose={() => setWhatOpen(false)} />
+      <MealRemindersSheet open={remindersOpen} userId={profile.id} onClose={() => setRemindersOpen(false)} />
       <CompositionSheet
         open={compositionOpen}
         onClose={() => setCompositionOpen(false)}

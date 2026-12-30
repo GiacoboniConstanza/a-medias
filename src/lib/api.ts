@@ -13,6 +13,7 @@ import { expandSearchTerms, matchesSearch, normalizeSearch } from './food-search
 import { monthEnd, monthKey } from './month.ts'
 import { periodFromDate } from './period.ts'
 import { effectiveSalary, reconcileSplitNotice, visibleSplitNotice, type SalaryPoint } from './salary.ts'
+import { mealReminderCopy, type MealReminderRow } from './meal-reminders.ts'
 import { sortedTimes, type DailyKind, type ReminderPrefs, DEFAULT_REMINDER_PREFS } from './reminders.ts'
 import { supabase } from './supabase.ts'
 import { normalizePlanNote, normalizePlanTag, type PartnerPlanStatus, type PlanItem } from './plans.ts'
@@ -954,6 +955,99 @@ export async function saveReminderPreferences(userId: string, prefs: ReminderPre
     { onConflict: 'user_id' },
   )
   fail(error)
+}
+
+/** Recordatorios suaves de Comidas (#17): filas en scheduled_reminders. */
+export async function loadMealReminders(userId: string): Promise<MealReminderRow[]> {
+  const { data, error } = await supabase
+    .from('scheduled_reminders')
+    .select('id, meal_type, local_time, active')
+    .eq('user_id', userId)
+    .eq('module', 'comidas')
+  fail(error)
+  const rows: MealReminderRow[] = []
+  for (const row of data ?? []) {
+    if (!row.meal_type || !isMealType(row.meal_type) || !row.local_time) continue
+    const localTime = row.local_time.slice(0, 5)
+    rows.push({
+      id: row.id,
+      mealType: row.meal_type,
+      localTime,
+      active: row.active,
+    })
+  }
+  return rows
+}
+
+/** Crea o actualiza un momento. Conserva last_sent_at al actualizar. */
+export async function saveMealReminder(input: {
+  userId: string
+  mealType: MealType
+  localTime: string
+  active: boolean
+  id?: string
+}): Promise<MealReminderRow> {
+  const copy = mealReminderCopy(input.mealType)
+  if (input.id) {
+    const { data, error } = await supabase
+      .from('scheduled_reminders')
+      .update({
+        local_time: input.localTime,
+        active: input.active,
+        title: copy.title,
+        body: copy.body,
+        days_of_week: null,
+        timezone: 'America/Argentina/Buenos_Aires',
+      })
+      .eq('id', input.id)
+      .eq('user_id', input.userId)
+      .eq('module', 'comidas')
+      .select('id, meal_type, local_time, active')
+      .single()
+    fail(error)
+    return {
+      id: data.id,
+      mealType: input.mealType,
+      localTime: (data.local_time ?? input.localTime).slice(0, 5),
+      active: data.active,
+    }
+  }
+
+  const { data: existing, error: existingError } = await supabase
+    .from('scheduled_reminders')
+    .select('id')
+    .eq('user_id', input.userId)
+    .eq('module', 'comidas')
+    .eq('meal_type', input.mealType)
+    .maybeSingle()
+  fail(existingError)
+
+  if (existing?.id) {
+    return saveMealReminder({ ...input, id: existing.id })
+  }
+
+  const { data, error } = await supabase
+    .from('scheduled_reminders')
+    .insert({
+      user_id: input.userId,
+      module: 'comidas',
+      meal_type: input.mealType,
+      title: copy.title,
+      body: copy.body,
+      local_time: input.localTime,
+      active: input.active,
+      days_of_week: null,
+      timezone: 'America/Argentina/Buenos_Aires',
+    })
+    .select('id, meal_type, local_time, active')
+    .single()
+  fail(error)
+  return {
+    id: data.id,
+    mealType: input.mealType,
+    localTime: (data.local_time ?? input.localTime).slice(0, 5),
+    active: data.active,
+  }
 }
 
 function mapMonthlySavingGoal(row: {

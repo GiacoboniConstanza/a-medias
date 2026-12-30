@@ -20,6 +20,36 @@ type Reminder = {
   local_time: string | null
   fire_at: string | null
   timezone: string
+  meal_type?: string | null
+}
+
+const MEAL_TYPES = new Set(['desayuno', 'almuerzo', 'merienda', 'cena', 'snack'])
+
+function argentinaDate(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now)
+  const year = parts.find((part) => part.type === 'year')?.value ?? '0000'
+  const month = parts.find((part) => part.type === 'month')?.value ?? '01'
+  const day = parts.find((part) => part.type === 'day')?.value ?? '01'
+  return `${year}-${month}-${day}`
+}
+
+function shouldOmitComidasReminder(input: {
+  mealType: string | null | undefined
+  mealsQueryFailed?: boolean
+  moduleQueryFailed?: boolean
+  comidasEnabled?: boolean | null
+  alreadyLogged?: boolean | null
+}): boolean {
+  if (input.mealsQueryFailed || input.moduleQueryFailed) return true
+  if (input.comidasEnabled !== true) return true
+  if (!input.mealType || !MEAL_TYPES.has(input.mealType)) return true
+  if (input.alreadyLogged !== false) return true
+  return false
 }
 
 type MedSlot = {
@@ -79,9 +109,12 @@ function json(status: number, body: Record<string, unknown>): Response {
   })
 }
 
-function moduleUrl(module: string): string {
+function moduleUrl(module: string, mealType?: string | null): string {
   if (module === 'medicamentos') return '/medicamentos'
   if (module === 'finanzas') return '/recordatorios'
+  if (module === 'comidas' && mealType && MEAL_TYPES.has(mealType)) {
+    return `/comidas/agregar?momento=${mealType}`
+  }
   return '/'
 }
 
@@ -189,6 +222,43 @@ Deno.serve(async (req) => {
   if (dueError) return json(500, { error: dueError.message })
 
   for (const reminder of (due ?? []) as Reminder[]) {
+    if (reminder.module === 'comidas') {
+      const mealType = reminder.meal_type
+      if (!mealType || !MEAL_TYPES.has(mealType)) {
+        console.error('comidas reminder sin momento', reminder.id)
+        continue
+      }
+
+      const { data: moduleRow, error: moduleError } = await admin
+        .from('user_modules')
+        .select('enabled')
+        .eq('user_id', reminder.user_id)
+        .eq('module', 'comidas')
+        .maybeSingle()
+
+      const { data: meals, error: mealsError } = await admin
+        .from('meals')
+        .select('id')
+        .eq('owner_id', reminder.user_id)
+        .eq('eaten_on', argentinaDate())
+        .eq('meal_type', mealType)
+        .limit(1)
+
+      if (
+        shouldOmitComidasReminder({
+          mealType,
+          moduleQueryFailed: Boolean(moduleError),
+          mealsQueryFailed: Boolean(mealsError),
+          comidasEnabled: moduleError ? null : (moduleRow?.enabled ?? false),
+          alreadyLogged: mealsError ? null : (meals ?? []).length > 0,
+        })
+      ) {
+        if (moduleError) console.error('comidas user_modules', moduleError.message)
+        if (mealsError) console.error('comidas meals', mealsError.message)
+        continue
+      }
+    }
+
     const { data: subs } = await admin
       .from('push_subscriptions')
       .select('id, endpoint, p256dh, auth_key')
@@ -197,13 +267,26 @@ Deno.serve(async (req) => {
     const payload = JSON.stringify({
       title: reminder.title,
       body: reminder.body ?? 'Tenés un aviso.',
-      url: moduleUrl(reminder.module),
+      url: moduleUrl(reminder.module, reminder.meal_type),
       module: reminder.module,
       reminderId: reminder.id,
       tag: `reminder-${reminder.id}`,
     })
 
     for (const sub of (subs ?? []) as PushRow[]) {
+      if (reminder.module === 'comidas') {
+        const { data: moduleRow, error: moduleError } = await admin
+          .from('user_modules')
+          .select('enabled')
+          .eq('user_id', reminder.user_id)
+          .eq('module', 'comidas')
+          .maybeSingle()
+        if (moduleError || moduleRow?.enabled !== true) {
+          if (moduleError) console.error('comidas user_modules pre-send', moduleError.message)
+          break
+        }
+      }
+
       const result = await sendToSub(sub, payload)
       if (result === 'sent') sent += 1
       else if (result === 'gone') {
