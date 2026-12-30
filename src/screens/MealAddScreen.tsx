@@ -57,7 +57,12 @@ import { offRowMeta, searchOpenFoodFacts, type OffProduct } from '../lib/openFoo
 import { formatRecipePortionsLabel, macrosPerServing } from '../lib/recipes.ts'
 
 type Tab = 'recientes' | 'mios'
-type LocationState = { eatenOn?: string; mealType?: MealType }
+type LocationState = {
+  eatenOn?: string
+  mealType?: MealType
+  openFood?: { name: string; savedId?: string; recipeId?: string }
+  openRecipeId?: string
+}
 
 export function MealAddScreen() {
   const { profile } = useAuth()
@@ -127,22 +132,190 @@ export function MealAddScreen() {
         setRecent(recentFromMeals(meals))
         setSaved(foods)
         setRecipes(recipeRows)
-        const openId = (location.state as { openRecipeId?: string } | null)?.openRecipeId
+        const navState = (location.state as LocationState | null) ?? {}
+        const openId = navState.openRecipeId
+        const openFood = navState.openFood
+        const keepNav = { eatenOn: navState.eatenOn, mealType: navState.mealType }
+        const openRecipeDraft = (recipe: RecipeRow, qty = 1) => {
+          setRecipeQty(qty)
+          setRecipeDraft({
+            recipeId: recipe.id,
+            name: recipe.name,
+            servings: recipe.servings,
+            ingredients: recipe.ingredients,
+            logged: null,
+            recipeStillExists: true,
+          })
+        }
+        const openDeletedRecipeDraft = (input: {
+          recipeId: string | null
+          name: string
+          proteinG: number | null
+          carbsG: number | null
+          fatG: number | null
+          kcal: number | null
+          portionQty: number | null
+        }) => {
+          setRecipeQty(input.portionQty ?? 1)
+          setRecipeDraft({
+            recipeId: input.recipeId,
+            name: input.name,
+            servings: 1,
+            ingredients: [],
+            logged: {
+              proteinG: input.proteinG,
+              carbsG: input.carbsG,
+              fatG: input.fatG,
+              kcal: input.kcal,
+              portionQty: input.portionQty ?? 1,
+            },
+            recipeStillExists: false,
+          })
+        }
+        const openSavedDraft = (item: SavedFoodRow) => {
+          setSheetMode('saved')
+          const legacy = isManualLegacy(item) || item.foodSource === 'manual' || !item.portionLabel
+          setDraft({
+            name: item.name,
+            proteinG: item.proteinG,
+            carbsG: item.carbsG,
+            fatG: item.fatG,
+            kcal: item.kcal,
+            portionLabel: item.portionLabel ?? 'porción',
+            portionQty: item.portionQty ?? 1,
+            portionGrams: item.portionGrams,
+            foodSource: item.foodSource ?? 'manual',
+            foodRef: item.foodRef,
+            brand: item.brand,
+            originLabel: 'De mis alimentos',
+            attribution: item.foodSource === 'common' ? ARGENFOODS_ATTR_SHORT : null,
+            portions:
+              item.portions.length > 0
+                ? item.portions
+                : item.portionLabel && item.portionGrams
+                  ? [{ label: item.portionLabel, grams: item.portionGrams, suggested: true }]
+                  : legacy
+                    ? [{ label: 'porción', grams: item.portionGrams ?? 100, suggested: true }]
+                    : [],
+            per100:
+              item.proteinPer100 != null || item.carbsPer100 != null || item.fatPer100 != null
+                ? {
+                    protein: item.proteinPer100,
+                    carbs: item.carbsPer100,
+                    fat: item.fatPer100,
+                    kcal: item.kcalPer100,
+                  }
+                : null,
+            savedInMine: true,
+          })
+        }
+        const openRecentDraft = (item: MealRow) => {
+          if (item.foodSource === 'recipe' && item.foodRef) {
+            const match = recipeRows.find((recipe) => recipe.id === item.foodRef)
+            if (match) {
+              openRecipeDraft(match, item.portionQty ?? 1)
+              return
+            }
+            openDeletedRecipeDraft({
+              recipeId: item.foodRef,
+              name: item.name,
+              proteinG: item.proteinG,
+              carbsG: item.carbsG,
+              fatG: item.fatG,
+              kcal: item.kcal,
+              portionQty: item.portionQty,
+            })
+            return
+          }
+          setSheetMode('add')
+          setDraft({
+            name: item.name,
+            proteinG: item.proteinG,
+            carbsG: item.carbsG,
+            fatG: item.fatG,
+            kcal: item.kcal,
+            portionLabel: item.portionLabel,
+            portionQty: item.portionQty ?? 1,
+            portionGrams: item.portionGrams,
+            foodSource: item.foodSource ?? 'manual',
+            foodRef: item.foodRef,
+            brand: item.brand,
+            originLabel: item.foodSource === 'common' ? 'De la lista de todos los días' : 'Ya lo comiste',
+            attribution:
+              item.foodSource === 'common' ? ARGENFOODS_ATTR_SHORT : item.foodSource === 'off' ? OFF_ATTR : null,
+            portions:
+              item.portionLabel && item.portionGrams
+                ? [
+                    {
+                      label: item.portionLabel,
+                      grams: roundMacro(item.portionGrams / (item.portionQty ?? 1)),
+                      suggested: true,
+                    },
+                  ]
+                : [],
+            per100: null,
+            savedInMine: false,
+          })
+        }
         if (openId) {
           const match = recipeRows.find((row) => row.id === openId)
-          if (match) {
-            setQuery(match.name)
-            setRecipeQty(1)
-            setRecipeDraft({
-              recipeId: match.id,
-              name: match.name,
-              servings: match.servings,
-              ingredients: match.ingredients,
-              logged: null,
-              recipeStillExists: true,
-            })
+          if (match) openRecipeDraft(match, 1)
+          window.history.replaceState(keepNav, '')
+        } else if (openFood) {
+          const todayIso = argentinaISO()
+          const moment =
+            navState.mealType ?? mealTypeForContext(navState.eatenOn ?? todayIso)
+          if (openFood.recipeId && openFood.savedId) {
+            const match = recipeRows.find((row) => row.id === openFood.recipeId)
+            const fav = foods.find((row) => row.id === openFood.savedId)
+            if (match) openRecipeDraft(match, fav?.portionQty ?? 1)
+            else if (fav && fav.foodSource === 'recipe') {
+              openDeletedRecipeDraft({
+                recipeId: fav.foodRef,
+                name: fav.name,
+                proteinG: fav.proteinG,
+                carbsG: fav.carbsG,
+                fatG: fav.fatG,
+                kcal: fav.kcal,
+                portionQty: fav.portionQty,
+              })
+            }
+          } else if (openFood.recipeId) {
+            const match = recipeRows.find((row) => row.id === openFood.recipeId)
+            if (match) openRecipeDraft(match, 1)
+          } else if (openFood.savedId) {
+            const fav = foods.find((row) => row.id === openFood.savedId)
+            if (fav) {
+              if (fav.foodSource === 'recipe') {
+                const match = fav.foodRef ? recipeRows.find((row) => row.id === fav.foodRef) : null
+                if (match) openRecipeDraft(match, fav.portionQty ?? 1)
+                else {
+                  openDeletedRecipeDraft({
+                    recipeId: fav.foodRef,
+                    name: fav.name,
+                    proteinG: fav.proteinG,
+                    carbsG: fav.carbsG,
+                    fatG: fav.fatG,
+                    kcal: fav.kcal,
+                    portionQty: fav.portionQty,
+                  })
+                }
+              } else {
+                openSavedDraft(fav)
+              }
+            }
+          } else if (openFood.name) {
+            const key = foodNameKey(openFood.name)
+            let best: MealRow | null = null
+            for (const row of meals) {
+              if (row.eatenOn > todayIso) continue
+              if (foodNameKey(row.name) !== key) continue
+              if (row.mealType !== moment) continue
+              if (!best || row.createdAt > best.createdAt) best = row
+            }
+            if (best) openRecentDraft(best)
           }
-          window.history.replaceState({}, '')
+          window.history.replaceState(keepNav, '')
         }
       })
       .catch((err: Error) => {
